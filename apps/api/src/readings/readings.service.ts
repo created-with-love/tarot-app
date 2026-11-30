@@ -9,7 +9,7 @@ import {
   type ReadingStreamEvent,
   type SpreadType,
 } from '@tarot/shared';
-import { AiService } from '../ai/ai.service';
+import { AiBusyError, AiService } from '../ai/ai.service';
 import type { Reading, ReadingCard } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { drawCards } from './draw';
@@ -141,7 +141,13 @@ export class ReadingsService {
       const msg = err instanceof Error ? err.message : String(err);
       this.log.error(`Interpretation failed for ${id}: ${msg}`, err instanceof Error ? err.stack : undefined);
       await this.prisma.reading.update({ where: { id }, data: { status: 'failed' } });
-      emit({ type: 'error', message: 'Туман згустився — не вдалося отримати тлумачення. Спробуйте ще раз.' });
+      emit({
+        type: 'error',
+        message:
+          err instanceof AiBusyError
+            ? 'Карти зараз перевантажені — забагато питань до Всесвіту одночасно. Спробуйте за хвилину.'
+            : 'Туман згустився — не вдалося отримати тлумачення. Спробуйте ще раз.',
+      });
     }
   }
 
