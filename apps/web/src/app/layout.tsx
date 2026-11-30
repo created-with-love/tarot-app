@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { Providers } from '@/components/Providers';
+import { LangSwitch } from '@/components/LangSwitch';
 import { Starfield } from '@/components/Starfield';
 import { getLang, getTr } from '@/lib/i18n-server';
 // Self-hosted fonts (no network access needed at build time).
@@ -36,7 +37,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     <html lang={lang} suppressHydrationWarning>
       <body className="antialiased" suppressHydrationWarning>
         <Starfield />
-        <Providers lang={lang}>{children}</Providers>
+        <Providers lang={lang}>
+          {children}
+          <LangSwitch className="fixed right-3 top-2.5 z-[60] sm:right-4 sm:top-4" />
+        </Providers>
       </body>
     </html>
   );

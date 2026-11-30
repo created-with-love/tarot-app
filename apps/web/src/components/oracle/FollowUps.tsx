@@ -167,10 +167,10 @@ export function FollowUps({
 
       {!composing && !inProgress && left > 0 && (
         <div className="flex justify-center">
-          <button type="button" className="btn-ghost" onClick={() => setComposing(true)}>
+          <button type="button" className="btn-soft" onClick={() => setComposing(true)}>
             <CornerDownRight size={16} />
             {tr('Уточнити', 'Ask a follow-up')}
-            <span className="text-sm text-muted">
+            <span className="text-sm text-gold-dim">
               · {tr(`ще ${left}`, `${left} left`)}
             </span>
           </button>

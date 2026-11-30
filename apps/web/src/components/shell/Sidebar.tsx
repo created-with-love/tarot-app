@@ -10,24 +10,25 @@ import { useMemo } from 'react';
 import { api } from '@/lib/api';
 import { useApp } from './AppContext';
 import { useI18n } from '@/lib/i18n';
-import { LangSwitch } from '../LangSwitch';
 
 function groupByDate(items: ReadingListItem[], tr: (uk: string, en: string) => string) {
   const startOfToday = new Date();
   startOfToday.setHours(0, 0, 0, 0);
   const t = startOfToday.getTime();
-  const groups: [string, ReadingListItem[]][] = [
-    [tr('Сьогодні', 'Today'), []],
-    [tr('Вчора', 'Yesterday'), []],
-    [tr('Цього тижня', 'This week'), []],
-    [tr('Раніше', 'Earlier'), []],
+  // The id is the React key: keyed by the translated label, a language switch would
+  // remount every group and AnimatePresence would animate them out and in again.
+  const groups: [id: string, label: string, ReadingListItem[]][] = [
+    ['today', tr('Сьогодні', 'Today'), []],
+    ['yesterday', tr('Вчора', 'Yesterday'), []],
+    ['week', tr('Цього тижня', 'This week'), []],
+    ['earlier', tr('Раніше', 'Earlier'), []],
   ];
   for (const r of items) {
     const d = new Date(r.createdAt).getTime();
     const i = d >= t ? 0 : d >= t - 86_400_000 ? 1 : d >= t - 7 * 86_400_000 ? 2 : 3;
-    groups[i][1].push(r);
+    groups[i][2].push(r);
   }
-  return groups.filter(([, list]) => list.length);
+  return groups.filter(([, , list]) => list.length);
 }
 
 interface Props {
@@ -90,8 +91,8 @@ export function Sidebar({ open, onToggle, onNavigate, onProfile, onInvite }: Pro
       <nav className="mt-4 flex-1 overflow-y-auto px-2" aria-label={tr('Історія гадань', 'Reading history')}>
         <AnimatePresence initial={false}>
           {open &&
-            groups.map(([label, items]) => (
-              <motion.div key={label} className="mb-4" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+            groups.map(([id, label, items]) => (
+              <motion.div key={id} className="mb-4" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
                 <div className="px-3 pb-1 font-display text-xs uppercase tracking-[0.18em] text-gold-dim">{label}</div>
                 {items.map((r) => {
                   const active = pathname === `/reading/${r.id}`;
@@ -130,11 +131,6 @@ export function Sidebar({ open, onToggle, onNavigate, onProfile, onInvite }: Pro
       </nav>
 
       <div className={clsx('space-y-1 border-t border-line p-2', !open && 'md:flex md:flex-col md:items-center')}>
-        {open && (
-          <div className="flex justify-center pb-1 pt-0.5">
-            <LangSwitch />
-          </div>
-        )}
         <button className="btn-ghost w-full" onClick={() => setShowRules(true)} title={tr('Як питати карти', 'How to ask the cards')}>
           <BookOpen size={18} />
           {open && tr('Як питати карти', 'How to ask the cards')}

@@ -17,7 +17,7 @@ export function SharedReadingView({ reading }: { reading: SharedReadingDto }) {
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-4xl flex-col gap-8 px-4 pb-16 pt-6 sm:px-8">
-      <header className="flex items-center justify-between">
+      <header className="flex items-center justify-between pr-24 sm:pr-28">
         <Link href="/" className="font-display text-xl tracking-[0.2em] gold-text">
           {tr('АРКАНА', 'ARCANA')}
         </Link>

@@ -134,6 +134,32 @@ body {
   cursor: not-allowed;
 }
 
+/* Secondary action that still has to be noticed (e.g. "Ask a follow-up"). */
+.btn-soft {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 999px;
+  padding: 0.55rem 1.3rem;
+  font-family: var(--font-forum);
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  color: var(--gold-bright);
+  background: rgb(214 181 108 / 0.12);
+  border: 1px solid rgb(214 181 108 / 0.45);
+  box-shadow: 0 0 22px -10px rgb(214 181 108 / 0.6);
+  transition: background 0.2s, border-color 0.2s, box-shadow 0.2s;
+}
+.btn-soft:hover:not(:disabled) {
+  background: rgb(214 181 108 / 0.2);
+  border-color: rgb(214 181 108 / 0.7);
+  box-shadow: 0 0 28px -8px rgb(214 181 108 / 0.75);
+}
+.btn-soft:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
 .btn-ghost {
   display: inline-flex;
   align-items: center;

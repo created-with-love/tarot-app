@@ -67,7 +67,7 @@ test.describe('in English', () => {
     // Switch to Ukrainian in settings: the UI changes, the saved English reading stays English.
     const url = page.url();
     await page.goto('/settings');
-    await page.getByRole('main').getByRole('button', { name: 'Українська' }).click();
+    await page.getByRole('button', { name: 'Українська' }).click();
     await expect(page.getByRole('heading', { name: 'Налаштування' })).toBeVisible();
     await page.goto(url);
     await expect(page.getByRole('button', { name: 'Нове питання' })).toBeVisible();
