@@ -36,14 +36,17 @@ export class AiService {
       config: {
         systemInstruction: SYSTEM_PROMPT,
         temperature: 0.9,
-        maxOutputTokens: 2048,
+        maxOutputTokens: 6144,
         // Low thinking budget keeps first token fast and stays within free-tier quota.
         thinkingConfig: { thinkingBudget: 0 },
       },
     });
+    let finish: string | undefined;
     for await (const chunk of stream) {
       if (chunk.text) yield chunk.text;
+      finish = chunk.candidates?.[0]?.finishReason ?? finish;
     }
+    if (finish && finish !== 'STOP') this.log.warn(`Gemini finished with ${finish} (model ${this.model})`);
   }
 
   /** Offline fallback so the app is fully usable in development without a key. */

@@ -123,7 +123,9 @@ export class ReadingsService {
         emit({ type: 'delta', text });
       }
       const parsed = parseInterpretation(raw);
-      if (!parsed.answer) throw new Error('Model response missing answer section');
+      if (!parsed.answer) {
+        throw new Error(`Model response missing answer section; raw head: ${JSON.stringify(raw.slice(0, 300))}`);
+      }
 
       const saved = await this.prisma.reading.update({
         where: { id },
@@ -136,7 +138,8 @@ export class ReadingsService {
       });
       emit({ type: 'done', reading: toDto(saved) });
     } catch (err) {
-      this.log.error(`Interpretation failed for ${id}`, err instanceof Error ? err.stack : err);
+      const msg = err instanceof Error ? err.message : String(err);
+      this.log.error(`Interpretation failed for ${id}: ${msg}`, err instanceof Error ? err.stack : undefined);
       await this.prisma.reading.update({ where: { id }, data: { status: 'failed' } });
       emit({ type: 'error', message: 'Туман згустився — не вдалося отримати тлумачення. Спробуйте ще раз.' });
     }

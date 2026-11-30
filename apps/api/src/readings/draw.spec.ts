@@ -45,6 +45,32 @@ describe('parseInterpretation', () => {
     expect(p.summary).toBe('Нова робота');
   });
 
+  it.each([
+    ['markdown-wrapped tags', '**[1]**\nперша\n\n**[ВІДПОВІДЬ]**\nвідповідь\n**[ПІДСУМОК]**\n**Назва**'],
+    ['heading tags', '### [1]\nперша\n### [ВІДПОВІДЬ]\nвідповідь\n### [ПІДСУМОК]\nНазва'],
+    ['text on the tag line', '[1] перша\n[ВІДПОВІДЬ] відповідь\n[ПІДСУМОК] Назва'],
+    ['colon headings', '[1]\nперша\nВІДПОВІДЬ:\nвідповідь\nПІДСУМОК: Назва'],
+  ])('tolerates %s', (_, raw) => {
+    const p = parseInterpretation(raw);
+    expect(p.cards).toEqual([{ position: 0, short: 'перша' }]);
+    expect(p.answer).toBe('відповідь');
+    expect(p.summary).toBe('Назва');
+  });
+
+  it('does not treat prose starting with "Відповідь" as a tag', () => {
+    const p = parseInterpretation('[1]\nВідповідь карт тут — речення\n[ВІДПОВІДЬ]\nок');
+    expect(p.cards[0].short).toBe('Відповідь карт тут — речення');
+    expect(p.answer).toBe('ок');
+  });
+
+  it('keeps untagged text as the answer', () => {
+    expect(parseInterpretation('Просто текст.').answer).toBe('Просто текст.');
+  });
+
+  it('strips inline bold markdown', () => {
+    expect(parseInterpretation('[ВІДПОВІДЬ]\nКарта **Сила** радить').answer).toBe('Карта Сила радить');
+  });
+
   it('handles partial (streaming) input', () => {
     const p = parseInterpretation('[1]\nпер');
     expect(p.cards).toEqual([{ position: 0, short: 'пер' }]);
