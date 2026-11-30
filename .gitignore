@@ -11,3 +11,5 @@ coverage
 apps/api/src/generated
 test-results
 playwright-report
+apps/api/.claude/
+apps/api/.agents/

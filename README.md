@@ -1,60 +1,183 @@
-# Аркана — гадання на таро
+<div align="center">
 
-Приватний веб-додаток для гадання на таро. Доступ лише за інвайт-посиланням.
+# ✦ Arkana
 
-| Частина | Технології |
+**An AI tarot reader with a hand-crafted mystical UI, real-time streamed interpretations and bring-your-own-model support.**
+
+[**Live demo →**](https://tarot-app-beta-seven.vercel.app) &nbsp;·&nbsp; [Architecture (UA)](./ARCHITECTURE.md)
+
+![Next.js](https://img.shields.io/badge/Next.js-15-000?logo=nextdotjs)
+![React](https://img.shields.io/badge/React-19-149eca?logo=react&logoColor=white)
+![NestJS](https://img.shields.io/badge/NestJS-11-e0234e?logo=nestjs&logoColor=white)
+![Prisma](https://img.shields.io/badge/Prisma-7-2d3748?logo=prisma)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Neon-4169e1?logo=postgresql&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6?logo=typescript&logoColor=white)
+![Playwright](https://img.shields.io/badge/E2E-Playwright-2ead33?logo=playwright&logoColor=white)
+
+<img src="docs/screenshots/reading.png" alt="A three-card reading: The Star, Eight of Pentacles, The Sun" width="100%">
+
+</div>
+
+---
+
+## About
+
+Arkana is a full-stack web app for tarot readings in Ukrainian. You ask a question (typed or spoken), the server draws cards with a cryptographically secure RNG, the deck is shuffled and dealt on an animated table, and an LLM interprets each card *in its position and in the context of your question*, streaming the text as it is generated. Readings are saved to a ChatGPT-style history.
+
+It is a personal project I built end-to-end: product, UI/UX, frontend, backend, data model, infrastructure and deployment. The whole stack runs on **free tiers** (Vercel, Render, Neon, Gemini). That was a real constraint, and it shaped several of the engineering decisions described below.
+
+<img src="docs/screenshots/animation.png" alt="Animation storyboard: shuffle, deal, 3D reveal, reading" width="100%">
+
+## Features
+
+- **Readings:** 1-card, 3-card (past / present / future) and a 5-card "Path" spread. 78-card Rider–Waite–Smith deck (1909, public domain), upright and reversed meanings.
+- **Animated table:** the deck shuffles, cards fly to layout-computed slots and flip in 3D one by one. A holographic glint follows the cursor. Every animation respects `prefers-reduced-motion`.
+- **Streaming interpretations:** each card's meaning, then a synthesized answer, appear progressively over Server-Sent Events. While the model is still thinking, the cards' classic meanings are already shown.
+- **Voice input:** speech-to-text in Ukrainian through the Web Speech API. The control is hidden where the browser doesn't support it.
+- **Accounts:** open sign-up with email/password or **Sign in with Google**, bot protection with Cloudflare Turnstile, an optional invite-only mode, and an onboarding flow (how to ask good questions, optional birth date → zodiac sign for a more personal tone).
+- **Bring your own model:** use the free shared key (Gemini Flash-Lite, 3 readings/day) or connect your own **Google Gemini, OpenAI or Anthropic Claude** key. The key is validated against the provider, you pick a model from the ones it can access, and it is stored encrypted. You can delete it at any time.
+- **Privacy & control:** privacy policy and terms pages, account deletion with all data, sign-out on every device, no trackers or analytics.
+
+| Desktop | Mobile |
 |---|---|
-| `apps/web` | Next.js 15, Tailwind 4, Motion (анімації), Web Speech API (голос) |
-| `apps/api` | NestJS 11, Prisma 7 + PostgreSQL, JWT у httpOnly-cookie, Gemini |
-| `packages/shared` | колода (78 карт), розклади, типи, парсер тлумачення |
+| <img src="docs/screenshots/home.png" alt="Home: ask a question" width="100%"> | <img src="docs/screenshots/mobile-home.png" alt="Mobile home" width="260"> |
+| <img src="docs/screenshots/reading-text.png" alt="Interpretation" width="100%"> | <img src="docs/screenshots/mobile-reading.png" alt="Mobile reading" width="260"> |
+| <img src="docs/screenshots/settings.png" alt="Settings: own AI key" width="100%"> | <img src="docs/screenshots/mobile-text.png" alt="Mobile interpretation" width="260"> |
 
-Next проксує `/api/*` на Nest (`next.config.ts`), тому cookie лишаються first-party і CORS не потрібен.
+## Architecture
 
-## Локальний запуск
+```mermaid
+flowchart LR
+  B[Browser<br/>Next.js client] -- "/api/* (same origin,<br/>httpOnly cookies)" --> V[Vercel<br/>Next.js 15]
+  V -- rewrite proxy --> A[Render<br/>NestJS 11 API]
+  A -- Prisma 7 + pg adapter --> D[(Neon<br/>PostgreSQL)]
+  A -- "shared key<br/>(Flash-Lite first)" --> G[Google Gemini]
+  A -- "user's own key<br/>(AES-256-GCM at rest)" --> P[Gemini / OpenAI / Claude]
+  B -. ID token .-> GI[Google Identity]
+  B -. widget token .-> T[Cloudflare Turnstile]
+```
+
+A **pnpm monorepo** with three packages:
+
+| Package | Responsibility |
+|---|---|
+| `apps/web` | Next.js 15 App Router, React 19, Tailwind CSS 4, Motion. UI, animations, SSE client, auth pages, settings. |
+| `apps/api` | NestJS 11 REST + SSE API. Auth, readings, AI providers, encrypted key storage, rate limiting. Prisma 7 on PostgreSQL. |
+| `packages/shared` | Code used by both apps: the 78-card deck, spreads, DTO types and the streaming interpretation parser. |
+
+The full request flow, module map, data model and env reference are in [ARCHITECTURE.md](./ARCHITECTURE.md) (Ukrainian).
+
+## Engineering highlights
+
+### Streaming that survives real-world conditions
+- **End-to-end SSE.** NestJS `@Sse` → Next.js rewrite → `EventSource`. Compression is disabled on the proxy so events aren't buffered.
+- **One tolerant parser for server and client.** The model writes a lightly tagged format (`[1]…[ВІДПОВІДЬ]…[ПІДСУМОК]`). The parser in `packages/shared` runs on every chunk in the browser and once more on the server before saving. It accepts what LLMs actually produce: markdown-wrapped tags, text on the tag line, `ВІДПОВІДЬ:` headings, and plain untagged prose.
+- **Generation is decoupled from the connection.** It runs to completion and persists even if the user closes the tab.
+- **No duplicate generation across tabs.** A conditional `updateMany` atomically claims a reading, and a second tab waits for the in-flight result instead of generating a second answer.
+
+### Provider-agnostic, failure-aware AI layer
+- **Adapters for Gemini, OpenAI and Anthropic** behind one interface: `stream`, `listModels`, `classify`. Every SDK error is mapped to a small taxonomy (`auth`, `quota`, `busy`, `notfound`, `bad`), so the retry policy is written once.
+- **Before the first byte reaches the client:**
+  - overload (`5xx`) is retried with backoff;
+  - an exhausted quota (`429`) or a missing model (`404`) moves straight to the next model;
+  - a model that stays silent past a **first-chunk timeout** is aborted via `AbortController`.
+
+  After the first byte, nothing is retried, so the user never sees duplicated text.
+- **Model discovery instead of hard-coded names.** The server lists the models the key can actually use and ranks them: on the shared key it prefers **Flash-Lite**, whose free daily quota is roughly 25× that of Flash. This came straight from production logs: the original model was retired for new API users, then hit `503 high demand` and `429` quota errors.
+- **Problems with a user's own key surface as actionable messages** ("your OpenAI key has no credit — check billing or switch back to the free key") and are never retried.
+
+### Security
+- **Cookies and tokens:**
+  - auth cookies are `httpOnly`, `SameSite=Lax`, and `Secure` in production;
+  - a short-lived access JWT plus a refresh JWT whose cookie is path-scoped to `/api/auth`;
+  - a per-user `tokenVersion` for "sign out everywhere".
+- **First-party proxy:** the browser only talks to its own origin, so there's no CORS to get wrong and no third-party-cookie issues.
+- **Encrypted own keys:**
+  - AES-256-GCM with a random IV per value and an auth tag that detects tampering;
+  - the encryption secret lives only in the server environment, so a database dump alone reveals nothing;
+  - the API exposes only the last 4 characters and never logs keys.
+- **Passwords:** argon2id, tuned to OWASP's minimum (19 MiB). The library default of 64 MiB could exhaust a 512 MB free instance under a burst of sign-ins.
+- **Google sign-in:** the server verifies the ID token's audience and links accounts only by a *verified* email.
+- **Rate limits and roles:** per-route rate limits (stricter on sign-up and login), daily reading quotas, and Turnstile on sign-up. Admin routes check the role in the database, not in a possibly stale token.
+
+### Fair randomness
+Cards are drawn **on the server** with a partial Fisher–Yates shuffle over `crypto.randomInt`, and each card is reversed with 50% probability. Unit tests check uniqueness, spread sizes and the distribution over 20,000 draws.
+
+### Built for free tiers
+- **`/api/health` deliberately doesn't touch the database.** The keep-alive pinger keeps the Render instance warm without stopping Neon from scaling to zero, which would otherwise burn its 100 CU-hours/month. A separate `/api/health/db` exists for manual checks.
+- **The build needs no network for fonts.** They are self-hosted via `@fontsource` after a flaky Google Fonts fetch failed a production build.
+- **Card art is processed once by a `sharp` pipeline:** trimming, a warm aged tone, a vignette, WebP output.
+
+### UX details
+- **Mobile-first layout.** The 5-card spread reflows into 3+2 rows on narrow screens, the sidebar becomes a drawer, and the layout handles safe areas.
+- **Accessibility:** ARIA roles on custom radios and dialogs, keyboard support, a pointer cursor on everything clickable, readable typography (Lora for text, Forum for display), sufficient contrast.
+- **Native-feeling forms:** native date pickers were replaced with day / month (Ukrainian month names) / year fields with live zodiac preview and validation.
+
+## Testing
+
+| Layer | Tooling | What is covered |
+|---|---|---|
+| Unit (32) | Jest | Card draw (uniqueness, distribution, bounds), interpretation parser (strict, markdown-wrapped, partial and untagged output), AI orchestration (retry/backoff, 429 skip, 404 fallback, first-chunk timeout, no retry after streaming starts, model discovery, own-key errors), AES-GCM round-trip / tamper / wrong-secret |
+| E2E | Playwright, desktop + Pixel 7 | Invite → onboarding → reading with animation → history → reopen; open sign-up → daily limit → invalid own key → account deletion; saving and deleting an own key verified directly in the database |
+
+```bash
+pnpm --filter api test   # unit
+pnpm e2e                 # end-to-end (starts the dev servers if needed)
+```
+
+## Getting started
+
+**Requirements:** Node 22+, pnpm, PostgreSQL.
 
 ```bash
 pnpm install
-cp apps/api/.env.example apps/api/.env      # заповніть DATABASE_URL і секрети
+cp apps/api/.env.example apps/api/.env       # DATABASE_URL, JWT secrets, KEY_ENCRYPTION_SECRET
 cp apps/web/.env.example apps/web/.env.local
-pnpm --filter api db:migrate                 # створює таблиці
-pnpm dev                                     # web :3000, api :4000
-pnpm --filter api invite 1                   # друкує посилання-запрошення
+pnpm --filter api db:migrate
+pnpm dev                                     # web :3000 · api :4000
 ```
 
-Без `GEMINI_API_KEY` API віддає тестові (мок) тлумачення, тож усе можна розробляти офлайн.
+Without `GEMINI_API_KEY`, the API serves deterministic mock interpretations, so the whole app works offline.
 
-Щоб зробити себе адміном (тоді зможете створювати інвайти через `POST /api/invites`):
-```sql
-UPDATE "User" SET role = 'ADMIN' WHERE email = 'you@example.com';
+## Deployment
+
+| Piece | Host | Notes |
+|---|---|---|
+| Frontend | Vercel (Hobby) | Root `apps/web`; `API_URL` points to the API |
+| API | Render (free) | Blueprint in [`render.yaml`](./render.yaml); migrations run during the build |
+| Database | Neon (free) | Use the **direct** (non-pooled) connection string for migrations |
+| Keep-alive | cron-job.org | `GET /api/health` every 10 min |
+| Optional | Google OAuth, Cloudflare Turnstile | `GOOGLE_CLIENT_ID`, `TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY` |
+
+Every environment variable is documented in [`apps/api/.env.example`](./apps/api/.env.example) and [ARCHITECTURE.md](./ARCHITECTURE.md#6-змінні-середовища).
+
+## Project structure
+
+```
+apps/
+  api/                 NestJS
+    src/ai/            AiService + providers/{gemini,openai,anthropic}.ts
+    src/auth/          JWT cookies, guard, Google, Turnstile
+    src/keys/          own-key validation & encrypted storage
+    src/readings/      draw, SSE stream, quotas
+    prisma/            schema + migrations
+  web/                 Next.js
+    src/app/           (auth) · (main) · (legal) route groups
+    src/components/    oracle/ (table, cards, streaming text) · shell/ · settings/
+    scripts/           card fetch + sharp processing
+packages/shared/       deck, spreads, types, interpretation parser
+e2e/                   Playwright specs
 ```
 
-## Тести
+## Roadmap
 
-```bash
-pnpm --filter api test   # unit: тасування, парсер
-pnpm e2e                 # Playwright: інвайт → онбординг → гадання → історія (desktop + mobile)
-```
+- [ ] "Sign in with ChatGPT" (OpenAI's subscription-backed OAuth): the provider layer is ready, pending OpenAI's approval for server-side apps
+- [ ] CI: unit and E2E tests on every pull request (GitHub Actions + a Postgres service)
+- [ ] Celtic Cross spread and per-card pages with meanings
+- [ ] English UI (i18n)
+- [ ] PWA: installable app, offline history
 
-## Деплой (усе безкоштовно)
+## Credits
 
-1. **Neon** (neon.tech): створіть проєкт і скопіюйте connection string (`...?sslmode=require`).
-2. **Google AI Studio** (aistudio.google.com): створіть API-ключ.
-3. **Render**: New → Blueprint → оберіть цей репозиторій (`render.yaml`). Вкажіть `DATABASE_URL` і `GEMINI_API_KEY`. Міграції запускаються під час збірки.
-4. **Vercel**: імпортуйте репозиторій, Root Directory `apps/web`, змінна `API_URL=https://<ваш-сервіс>.onrender.com`.
-5. **Keep-alive**: на cron-job.org (безкоштовно) створіть задачу, яка кожні 10 хвилин відкриває `https://<ваш-сервіс>.onrender.com/api/health`, щоб безкоштовний Render не засинав. GitHub cron не використовуємо: у приватному репозиторії він з'їв би безкоштовні хвилини Actions.
-6. **Перше запрошення.** Поки в базі немає жодного користувача, API при старті сам створює запрошення і пише його в лог: Render → ваш сервіс → **Logs**, рядок `FIRST INVITE (becomes admin): …/invite/<token>`. Хто зареєструється за ним, той стане адміном. Усі наступні запрошення: кнопка **«Запросити»** у боковому меню (її бачить лише адмін).
-
-## Публічний запуск (необов'язкові сервіси)
-
-- **Вхід через Google:** Google Cloud Console → APIs & Services → Credentials → Create OAuth client ID → Web application. Authorized JavaScript origins: адреса сайту на Vercel. Client ID вставте в Render як `GOOGLE_CLIENT_ID`. На OAuth consent screen потрібні лише базові дозволи (email, profile), перевірка Google для них не потрібна.
-- **Захист від ботів:** Cloudflare → Turnstile → Add widget (домен сайту на Vercel). Site key і Secret key вставте в Render як `TURNSTILE_SITE_KEY` і `TURNSTILE_SECRET_KEY`.
-- **Контакт** на сторінках «Конфіденційність» і «Умови»: Vercel → `NEXT_PUBLIC_CONTACT_EMAIL`.
-- `REGISTRATION_MODE=invite` повертає режим «лише за запрошенням».
-
-## Зображення карт
-
-Колода Rider–Waite–Smith 1909 року (ілюстрації Памели Колман Сміт) є суспільним надбанням. Як оновити зображення:
-```bash
-node apps/web/scripts/fetch-cards.mjs /tmp/cards-raw              # завантажити з Wikimedia Commons
-node apps/web/scripts/process-cards.mjs /tmp/cards-raw apps/web/public/cards   # стилізувати → WebP
-```
+- Card images: the Rider–Waite–Smith deck (1909), illustrated by Pamela Colman Smith. Public domain, sourced from Wikimedia Commons.
+- Fonts: Forum and Lora (SIL Open Font License).
