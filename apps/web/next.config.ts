@@ -40,6 +40,8 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Fonts read from disk by the Open Graph image route.
+  outputFileTracingIncludes: { '/s/[shareId]/opengraph-image': ['./assets/og-fonts/**'] },
   // Proxy the Nest API under our own origin: auth cookies stay first-party, no CORS.
   async rewrites() {
     return [{ source: '/api/:path*', destination: `${API_URL}/api/:path*` }];

@@ -13,6 +13,7 @@ import { api, ApiError, refreshSession } from '@/lib/api';
 import { useApp } from '../shell/AppContext';
 import { QuestionInput } from './QuestionInput';
 import { ReadingText } from './ReadingText';
+import { ShareButton } from './ShareButton';
 import { UsageLine } from './UsageLine';
 import { Table, type TablePhase } from './Table';
 
@@ -118,7 +119,9 @@ export function Oracle({ readingId }: { readingId?: string }) {
       openStream(r.id);
       window.history.pushState(null, '', `/reading/${r.id}`);
       await new Promise((res) => setTimeout(res, Math.max(0, MIN_SHUFFLE_MS - (Date.now() - started))));
-      setReading(r);
+      // The stream may already have delivered the finished reading during the shuffle —
+      // don't overwrite it with the stale "pending" copy from the create call.
+      setReading((prev) => (prev && prev.id === r.id ? prev : r));
       setPhase('dealing');
       void refreshHistory();
       void refreshUsage();
@@ -218,7 +221,10 @@ export function Oracle({ readingId }: { readingId?: string }) {
             {!reading && error && <p className="text-center text-danger">{error}</p>}
 
             {phase === 'settled' && !streaming && (
-              <div className="flex justify-center">
+              <div className="flex flex-wrap justify-center gap-3">
+                {reading?.status === 'done' && (
+                  <ShareButton reading={reading} onChange={(shareId) => setReading({ ...reading, shareId })} />
+                )}
                 <button onClick={newReading} className="btn-gold">
                   Нове питання
                 </button>

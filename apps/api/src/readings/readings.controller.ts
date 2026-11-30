@@ -14,7 +14,8 @@ import {
 import { SPREAD_TYPES, type SpreadType } from '@tarot/shared';
 import { IsIn, IsString, MaxLength, MinLength } from 'class-validator';
 import { Observable } from 'rxjs';
-import { AuthUser, CurrentUser } from '../common/decorators';
+import { Throttle } from '@nestjs/throttler';
+import { AuthUser, CurrentUser, Public } from '../common/decorators';
 import { KeysModule } from '../keys/keys.module';
 import { ReadingsService } from './readings.service';
 
@@ -53,6 +54,18 @@ export class ReadingsController {
     return this.readings.get(user.id, id);
   }
 
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @Post(':id/share')
+  share(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.readings.share(user.id, id);
+  }
+
+  @Delete(':id/share')
+  @HttpCode(204)
+  unshare(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.readings.unshare(user.id, id);
+  }
+
   @Delete(':id')
   @HttpCode(204)
   remove(@CurrentUser() user: AuthUser, @Param('id') id: string) {
@@ -72,5 +85,22 @@ export class ReadingsController {
   }
 }
 
-@Module({ imports: [KeysModule], controllers: [ReadingsController], providers: [ReadingsService] })
+/** Public, read-only access to readings their owners chose to share. */
+@Controller('shared')
+export class SharedReadingsController {
+  constructor(private readonly readings: ReadingsService) {}
+
+  @Public()
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  @Get(':shareId')
+  get(@Param('shareId') shareId: string) {
+    return this.readings.getShared(shareId);
+  }
+}
+
+@Module({
+  imports: [KeysModule],
+  controllers: [ReadingsController, SharedReadingsController],
+  providers: [ReadingsService],
+})
 export class ReadingsModule {}

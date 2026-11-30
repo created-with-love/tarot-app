@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { HttpException, HttpStatus, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
@@ -7,6 +8,7 @@ import {
   type ReadingDto,
   type ReadingListItem,
   type ReadingStreamEvent,
+  type SharedReadingDto,
   type SpreadType,
 } from '@tarot/shared';
 import { AiBusyError, AiKeyError, AiService, type ServedBy } from '../ai/ai.service';
@@ -48,6 +50,7 @@ function toDto(r: Reading & { cards: ReadingCard[] }): ReadingDto {
       .sort((a, b) => a.position - b.position)
       .map(({ cardId, position, reversed }) => ({ cardId, position, reversed })),
     createdAt: r.createdAt.toISOString(),
+    shareId: r.shareId,
   };
 }
 
@@ -122,6 +125,40 @@ export class ReadingsService {
     const r = await this.prisma.reading.findFirst({ where: { id, userId }, include: { cards: true } });
     if (!r) throw new NotFoundException();
     return toDto(r);
+  }
+
+  /** Makes a finished reading viewable at /s/<shareId>. Idempotent. */
+  async share(userId: string, id: string) {
+    const r = await this.prisma.reading.findFirst({ where: { id, userId } });
+    if (!r) throw new NotFoundException();
+    if (r.status !== 'done') throw new HttpException('Поділитися можна лише готовим гаданням', HttpStatus.CONFLICT);
+    if (r.shareId) return { shareId: r.shareId };
+    const updated = await this.prisma.reading.update({
+      where: { id },
+      data: { shareId: randomBytes(9).toString('base64url') },
+    });
+    return { shareId: updated.shareId! };
+  }
+
+  /** Revokes the public link; the old URL stops working. */
+  async unshare(userId: string, id: string) {
+    const { count } = await this.prisma.reading.updateMany({ where: { id, userId }, data: { shareId: null } });
+    if (!count) throw new NotFoundException();
+  }
+
+  /** Public view of a shared reading — no owner data. */
+  async getShared(shareId: string): Promise<SharedReadingDto> {
+    const r = await this.prisma.reading.findUnique({ where: { shareId }, include: { cards: true } });
+    if (!r || r.status !== 'done' || !r.interpretation) throw new NotFoundException('Гадання не знайдено або доступ до нього закрито');
+    const dto = toDto(r);
+    return {
+      question: dto.question,
+      spreadType: dto.spreadType,
+      summary: dto.summary,
+      interpretation: dto.interpretation!,
+      cards: dto.cards,
+      createdAt: dto.createdAt,
+    };
   }
 
   async remove(userId: string, id: string) {

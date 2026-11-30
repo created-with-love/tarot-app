@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 
-const PUBLIC = ['/login', '/register', '/invite', '/privacy', '/terms'];
+const PUBLIC = ['/login', '/register', '/invite', '/privacy', '/terms', '/s'];
 
 /** Without a session, every page shows the "invitation only" gate (login). */
 export function middleware(req: NextRequest) {

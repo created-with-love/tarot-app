@@ -31,6 +31,18 @@ export interface ReadingDto {
   interpretation: Interpretation | null;
   cards: DrawnCard[];
   createdAt: string;
+  /** Public id when the owner shared the reading. */
+  shareId: string | null;
+}
+
+/** What anyone with the link sees — nothing about the owner. */
+export interface SharedReadingDto {
+  question: string;
+  spreadType: SpreadType;
+  summary: string | null;
+  interpretation: Interpretation;
+  cards: DrawnCard[];
+  createdAt: string;
 }
 
 export interface ReadingListItem {

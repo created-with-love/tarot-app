@@ -72,6 +72,8 @@ model Reading {
   ownKey         Boolean       @default(false) // generated with the user's own API key
   provider       AiProvider?
   model          String?
+  /// Random public id for /s/<shareId>; null = private (the default).
+  shareId        String?       @unique
   createdAt      DateTime      @default(now())
   cards          ReadingCard[]
 
