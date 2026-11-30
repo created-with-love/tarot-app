@@ -4,6 +4,7 @@ import { Menu } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
 import { useEffect, useState } from 'react';
 import { AppProvider, useApp } from './AppContext';
+import { InviteDialog } from './InviteDialog';
 import { Onboarding } from './Onboarding';
 import { Sidebar } from './Sidebar';
 
@@ -13,6 +14,7 @@ function Shell({ children }: { children: React.ReactNode }) {
   const { showRules, setShowRules } = useApp();
   const [open, setOpen] = useState(true);
   const [profile, setProfile] = useState(false);
+  const [invite, setInvite] = useState(false);
 
   useEffect(() => {
     const mobile = window.matchMedia('(max-width: 767px)').matches;
@@ -37,7 +39,7 @@ function Shell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex h-dvh overflow-hidden">
-      <Sidebar open={open} onToggle={toggle} onNavigate={closeOnMobile} onProfile={() => setProfile(true)} />
+      <Sidebar open={open} onToggle={toggle} onNavigate={closeOnMobile} onProfile={() => setProfile(true)} onInvite={() => setInvite(true)} />
       {open && <div className="fixed inset-0 z-30 bg-black/50 md:hidden" onClick={() => setOpen(false)} aria-hidden />}
 
       <main className="relative flex min-w-0 flex-1 flex-col overflow-y-auto">
@@ -61,6 +63,7 @@ function Shell({ children }: { children: React.ReactNode }) {
           />
         )}
       </AnimatePresence>
+      <AnimatePresence>{invite && <InviteDialog onClose={() => setInvite(false)} />}</AnimatePresence>
     </div>
   );
 }

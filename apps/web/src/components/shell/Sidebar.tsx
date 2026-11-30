@@ -2,7 +2,7 @@
 
 import type { ReadingListItem } from '@tarot/shared';
 import clsx from 'clsx';
-import { BookOpen, LogOut, PanelLeftClose, PanelLeftOpen, Plus, Trash2, UserRound } from 'lucide-react';
+import { BookOpen, LogOut, MailPlus, PanelLeftClose, PanelLeftOpen, Plus, Trash2, UserRound } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -33,9 +33,10 @@ interface Props {
   onToggle: () => void;
   onNavigate: () => void;
   onProfile: () => void;
+  onInvite: () => void;
 }
 
-export function Sidebar({ open, onToggle, onNavigate, onProfile }: Props) {
+export function Sidebar({ open, onToggle, onNavigate, onProfile, onInvite }: Props) {
   const { user, history, removeFromHistory, setShowRules, newReading } = useApp();
   const pathname = usePathname();
   const groups = useMemo(() => groupByDate(history ?? []), [history]);
@@ -130,6 +131,12 @@ export function Sidebar({ open, onToggle, onNavigate, onProfile }: Props) {
           <BookOpen size={18} />
           {open && 'Як питати карти'}
         </button>
+        {user?.role === 'ADMIN' && (
+          <button className="btn-ghost w-full" onClick={onInvite} title="Запросити">
+            <MailPlus size={18} />
+            {open && 'Запросити'}
+          </button>
+        )}
         <button className="btn-ghost w-full" onClick={onProfile} title="Профіль">
           <UserRound size={18} />
           {open && <span className="truncate">{user?.name ?? 'Профіль'}</span>}

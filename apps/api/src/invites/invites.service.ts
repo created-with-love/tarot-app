@@ -1,13 +1,34 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { randomBytes } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import type { Prisma } from '../generated/prisma/client';
 
 type Tx = Prisma.TransactionClient;
 
+const BOOTSTRAP_NOTE = 'bootstrap';
+
 @Injectable()
-export class InvitesService {
-  constructor(private readonly prisma: PrismaService) {}
+export class InvitesService implements OnApplicationBootstrap {
+  private readonly log = new Logger(InvitesService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly config: ConfigService,
+  ) {}
+
+  /**
+   * While nobody has registered yet, make sure a first invite exists and print it
+   * to the logs (Render → Logs). The first person to use it becomes ADMIN.
+   */
+  async onApplicationBootstrap() {
+    if ((await this.prisma.user.count()) > 0) return;
+    const inv =
+      (await this.prisma.invite.findFirst({ where: { note: BOOTSTRAP_NOTE, usedCount: 0 } })) ??
+      (await this.create({ note: BOOTSTRAP_NOTE }));
+    const base = this.config.get<string>('APP_URL') ?? '';
+    this.log.warn(`FIRST INVITE (becomes admin): ${base}/invite/${inv.token}`);
+  }
 
   create(opts: { maxUses?: number; expiresInDays?: number; note?: string; createdById?: string }) {
     return this.prisma.invite.create({

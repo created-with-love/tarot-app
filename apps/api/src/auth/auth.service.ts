@@ -37,8 +37,16 @@ export class AuthService {
       }
       const invite = await this.invites.consume(dto.inviteToken, tx);
       if (!invite) throw new ForbiddenException('Запрошення недійсне або вже використане');
+      // The very first account (registered via the bootstrap invite) is the admin.
+      const isFirst = (await tx.user.count()) === 0;
       return tx.user.create({
-        data: { email, passwordHash, name: dto.name.trim(), invitedById: invite.id },
+        data: {
+          email,
+          passwordHash,
+          name: dto.name.trim(),
+          invitedById: invite.id,
+          role: isFirst ? 'ADMIN' : 'USER',
+        },
       });
     });
     return this.issueTokens(user);

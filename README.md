@@ -42,7 +42,7 @@ pnpm e2e                 # Playwright: інвайт → онбординг → �
 3. **Render**: New → Blueprint → оберіть цей репозиторій (`render.yaml`). Вкажіть `DATABASE_URL` і `GEMINI_API_KEY`. Міграції запускаються під час збірки.
 4. **Vercel**: імпортуйте репозиторій, Root Directory `apps/web`, змінна `API_URL=https://<ваш-сервіс>.onrender.com`.
 5. **Keep-alive**: у GitHub → Settings → Variables додайте `API_HEALTH_URL=https://<ваш-сервіс>.onrender.com/api/health`. Тоді workflow пінгує API кожні 10 хвилин, щоб він не засинав.
-6. Запрошення для продакшну: `DATABASE_URL=<neon> APP_URL=https://<ваш-сайт>.vercel.app pnpm --filter api invite 5 30`.
+6. **Перше запрошення.** Поки в базі немає жодного користувача, API при старті сам створює запрошення і пише його в лог: Render → ваш сервіс → **Logs**, рядок `FIRST INVITE (becomes admin): …/invite/<token>`. Хто зареєструється за ним, той стане адміном. Усі наступні запрошення: кнопка **«Запросити»** у боковому меню (її бачить лише адмін).
 
 ## Зображення карт
 

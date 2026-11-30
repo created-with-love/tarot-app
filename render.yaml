@@ -25,3 +25,5 @@ services:
         value: gemini-2.5-flash
       - key: DAILY_READING_LIMIT
         value: "10"
+      - key: APP_URL
+        sync: false # your Vercel site, e.g. https://tarot-app-xxx.vercel.app (used in the first-invite log line)
