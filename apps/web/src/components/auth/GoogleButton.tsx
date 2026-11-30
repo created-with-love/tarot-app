@@ -64,7 +64,17 @@ export function GoogleButton({
 
   return (
     <div className="relative">
-      <div ref={ref} className={`flex min-h-[44px] justify-center ${busy ? 'pointer-events-none opacity-50' : ''}`} />
+      {/*
+        Google renders the button in an iframe whose document is light. Our page is
+        color-scheme: dark, and when the schemes differ browsers paint an opaque
+        white backdrop behind the iframe. Matching the scheme keeps it transparent;
+        the button itself stays dark (theme: filled_black).
+      */}
+      <div
+        ref={ref}
+        style={{ colorScheme: 'light' }}
+        className={`flex min-h-[44px] justify-center ${busy ? 'pointer-events-none opacity-50' : ''}`}
+      />
     </div>
   );
 }
