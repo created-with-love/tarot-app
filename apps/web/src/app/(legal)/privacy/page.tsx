@@ -1,13 +1,21 @@
 import type { Metadata } from 'next';
+import { getLang, getTr } from '@/lib/i18n-server';
 import { CONTACT_EMAIL, UPDATED } from '@/lib/site';
 
-export const metadata: Metadata = { title: 'Конфіденційність — Аркана' };
+export async function generateMetadata(): Promise<Metadata> {
+  const { tr } = await getTr();
+  return { title: tr('Конфіденційність — Аркана', 'Privacy — Arcana') };
+}
 
-export default function PrivacyPage() {
+export default async function PrivacyPage() {
+  return (await getLang()) === 'en' ? <PrivacyPageEn /> : <PrivacyPageUk />;
+}
+
+function PrivacyPageUk() {
   return (
     <>
       <h1>Політика конфіденційності</h1>
-      <p className="meta">Оновлено: {UPDATED}</p>
+      <p className="meta">Оновлено: {UPDATED.uk}</p>
 
       <p>
         «Аркана» — безкоштовний некомерційний застосунок для гадання на картах таро. Тут коротко і чесно описано, які
@@ -34,7 +42,7 @@ export default function PrivacyPage() {
       </ul>
 
       <h2>Cookies</h2>
-      <p>Лише технічно необхідні cookie для входу (httpOnly) і збереження стану меню у вашому браузері. Сторонніх cookie немає.</p>
+      <p>Лише технічно необхідні cookie для входу (httpOnly), обраної мови інтерфейсу і збереження стану меню у вашому браузері. Сторонніх cookie немає.</p>
 
       <h2>Скільки зберігаємо</h2>
       <p>
@@ -54,6 +62,61 @@ export default function PrivacyPage() {
 
       <h2>Вік</h2>
       <p>Застосунок призначений для людей від 16 років.</p>
+    </>
+  );
+}
+
+function PrivacyPageEn() {
+  return (
+    <>
+      <h1>Privacy policy</h1>
+      <p className="meta">Updated: {UPDATED.en}</p>
+
+      <p>
+        Arcana is a free, non-commercial tarot reading app. This page explains, briefly and honestly, what data we keep,
+        why, and who else processes it.
+      </p>
+
+      <h2>What we store</h2>
+      <ul>
+        <li><b>Account:</b> email, name, a password hash (we never know the password itself), or a Google ID if you sign in with Google.</li>
+        <li><b>Profile (optional):</b> date and approximate time of birth, and the zodiac sign derived from them.</li>
+        <li><b>Readings:</b> your questions, the cards drawn and the interpretations, so you can see your history.</li>
+        <li><b>Your own AI key (if you add one):</b> stored encrypted (AES-256-GCM); only its last 4 characters are visible to you and to us in the app.</li>
+      </ul>
+      <p>We don’t sell data, show ads, or use analytics or trackers.</p>
+
+      <h2>Who processes the data</h2>
+      <ul>
+        <li><b>Google Gemini:</b> to interpret a reading we send your question, the cards, and your name and zodiac sign (if given). On Arcana’s free key Google may use such requests to improve its products, so <b>don’t put passwords, document numbers, medical or other sensitive data in your questions</b>.</li>
+        <li><b>Your AI provider</b> (Google, OpenAI or Anthropic) if you connected your own key: requests go under the terms of your account with that provider.</li>
+        <li><b>Google</b>: if you sign in with Google, we receive your name and email.</li>
+        <li><b>Cloudflare Turnstile</b>: the bot check at sign-up and sign-in.</li>
+        <li><b>Sentry</b>: technical crash reports (error type, page, browser) — without your questions, passwords, cookies or keys.</li>
+        <li><b>Hosting:</b> Vercel (website), Render (server, EU — Frankfurt), Neon (database, EU — Frankfurt).</li>
+      </ul>
+
+      <h2>Cookies</h2>
+      <p>Only technically necessary cookies: for sign-in (httpOnly), your interface language, and the menu state in your browser. No third-party cookies.</p>
+
+      <h2>How long we keep it</h2>
+      <p>
+        As long as your account exists. You can delete a single reading from your history, and the whole account in{' '}
+        <a href="/settings">settings</a>: your profile, reading history and saved keys are then deleted immediately and for good.
+      </p>
+
+      <h2>Your rights</h2>
+      <p>
+        You can view, change or delete your data in the app.
+        {CONTACT_EMAIL ? (
+          <>
+            {' '}For any questions about your data, write to <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
+          </>
+        ) : null}
+      </p>
+
+      <h2>Age</h2>
+      <p>The app is meant for people aged 16 and over.</p>
     </>
   );
 }

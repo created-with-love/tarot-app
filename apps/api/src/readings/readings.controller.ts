@@ -11,8 +11,9 @@ import {
   Query,
   Sse,
 } from '@nestjs/common';
-import { SPREAD_TYPES, type SpreadType } from '@tarot/shared';
-import { IsIn, IsString, MaxLength, MinLength } from 'class-validator';
+import { LANGS, SPREAD_TYPES, type Lang, type SpreadType } from '@tarot/shared';
+import { IsIn, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import { currentLang, tr } from '../common/i18n';
 import { Observable } from 'rxjs';
 import { Throttle } from '@nestjs/throttler';
 import { AuthUser, CurrentUser, Public } from '../common/decorators';
@@ -21,12 +22,24 @@ import { ReadingsService } from './readings.service';
 
 class CreateReadingDto {
   @IsString()
-  @MinLength(3, { message: 'Сформулюйте питання трохи докладніше' })
+  @MinLength(3, { message: () => tr('Сформулюйте питання трохи докладніше', 'Please phrase the question in a bit more detail') })
   @MaxLength(500)
   question!: string;
 
   @IsIn(SPREAD_TYPES)
   spreadType!: SpreadType;
+
+  /** Language of the interpretation; defaults to the UI language (the `lang` cookie). */
+  @IsOptional()
+  @IsIn(LANGS)
+  lang?: Lang;
+}
+
+class FollowUpDto {
+  @IsString()
+  @MinLength(3, { message: () => tr('Сформулюйте питання трохи докладніше', 'Please phrase the question in a bit more detail') })
+  @MaxLength(500)
+  question!: string;
 }
 
 @Controller('readings')
@@ -35,7 +48,13 @@ export class ReadingsController {
 
   @Post()
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateReadingDto) {
-    return this.readings.create(user.id, dto.question, dto.spreadType);
+    return this.readings.create(user.id, dto.question, dto.spreadType, dto.lang ?? currentLang());
+  }
+
+  /** A follow-up question to a finished reading: one more card, with the reading as context. */
+  @Post(':id/follow-ups')
+  followUp(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: FollowUpDto) {
+    return this.readings.followUp(user.id, id, dto.question);
   }
 
   /** Must be declared before ':id'. */

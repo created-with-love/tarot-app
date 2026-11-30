@@ -15,6 +15,7 @@ import type { Prisma, User } from '../generated/prisma/client';
 import { ACCESS_TTL_SEC, REFRESH_TTL_SEC } from './cookies';
 import { LoginDto, RegisterDto } from './auth.dto';
 import { TurnstileService } from './turnstile.service';
+import { tr } from '../common/i18n';
 
 type Tx = Prisma.TransactionClient;
 
@@ -60,7 +61,12 @@ export class AuthService {
 
     const user = await this.prisma.$transaction(async (tx) => {
       if (await tx.user.findUnique({ where: { email } })) {
-        throw new ConflictException('Цей email вже зареєстровано. Увійдіть або скористайтеся входом через Google');
+        throw new ConflictException(
+          tr(
+            'Цей email вже зареєстровано. Увійдіть або скористайтеся входом через Google',
+            'This email is already registered. Sign in, or use Sign in with Google',
+          ),
+        );
       }
       const inviteId = await this.useInvite(dto.inviteToken, tx);
       return tx.user.create({
@@ -76,11 +82,13 @@ export class AuthService {
       where: { email: dto.email.trim().toLowerCase() },
     });
     if (user && !user.passwordHash) {
-      throw new UnauthorizedException('Цей акаунт створено через Google — натисніть «Увійти через Google»');
+      throw new UnauthorizedException(
+        tr('Цей акаунт створено через Google — натисніть «Увійти через Google»', 'This account was created with Google — use “Sign in with Google”'),
+      );
     }
     // Same error for unknown email and wrong password.
     if (!user || !(await argon2.verify(user.passwordHash!, dto.password))) {
-      throw new UnauthorizedException('Невірний email або пароль');
+      throw new UnauthorizedException(tr('Невірний email або пароль', 'Wrong email or password'));
     }
     return this.issueTokens(user);
   }
@@ -91,16 +99,16 @@ export class AuthService {
    */
   async google(credential: string, inviteToken?: string) {
     const clientId = this.googleClientId;
-    if (!clientId) throw new BadRequestException('Вхід через Google не налаштовано');
+    if (!clientId) throw new BadRequestException(tr('Вхід через Google не налаштовано', 'Google sign-in is not configured'));
     let payload: TokenPayload | undefined;
     try {
       const ticket = await this.googleClient.verifyIdToken({ idToken: credential, audience: clientId });
       payload = ticket.getPayload();
     } catch {
-      throw new UnauthorizedException('Не вдалося підтвердити вхід через Google');
+      throw new UnauthorizedException(tr('Не вдалося підтвердити вхід через Google', 'Could not verify the Google sign-in'));
     }
     if (!payload?.sub || !payload.email || !payload.email_verified) {
-      throw new UnauthorizedException('Google-акаунт без підтвердженого email');
+      throw new UnauthorizedException(tr('Google-акаунт без підтвердженого email', 'This Google account has no verified email'));
     }
     const googleId = payload.sub;
     const email = payload.email.toLowerCase();
@@ -122,10 +130,10 @@ export class AuthService {
     if (token) {
       const invite = await this.invites.consume(token, tx);
       if (invite) return invite.id;
-      if (this.registrationMode === 'invite') throw new ForbiddenException('Запрошення недійсне або вже використане');
+      if (this.registrationMode === 'invite') throw new ForbiddenException(tr('Запрошення недійсне або вже використане', 'The invite is invalid or already used'));
       return null;
     }
-    if (this.registrationMode === 'invite') throw new ForbiddenException('Реєстрація лише за запрошенням');
+    if (this.registrationMode === 'invite') throw new ForbiddenException(tr('Реєстрація лише за запрошенням', 'Sign-up is by invitation only'));
     return null;
   }
 

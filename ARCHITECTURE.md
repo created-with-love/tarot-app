@@ -20,9 +20,10 @@
 | Файл | Що містить |
 |---|---|
 | `src/deck.ts` | Усі 78 карт: `id` (наприклад `major-00`, `cups-07`; це ж ім'я картинки `/cards/<id>.webp`), назви UA/EN, ключові значення в прямому та перевернутому положенні. Функція `getCard(id)`. |
-| `src/spreads.ts` | Розклади `ONE`, `THREE`, `PATH`: назви і позиції («Минуле», «Перешкода»…). Кількість позицій визначає, скільки карт тягнути. |
+| `src/spreads.ts` | Розклади `ONE`, `THREE`, `PATH` і службовий `CLARIFY` (одна карта для уточнення): назви і позиції двома мовами (`L10n = {uk, en}`). Кількість позицій визначає, скільки карт тягнути. `SPREAD_TYPES` — лише ті, що можна обрати для нового питання; `MAX_FOLLOW_UPS = 3`. |
+| `src/lang.ts` | `Lang = 'uk' \| 'en'`, `LANG_COOKIE`, `isLang()`. |
 | `src/types.ts` | Контракт API: `PublicUser`, `ReadingDto`, `DrawnCard`, `ReadingListItem`, `ReadingStreamEvent` (події SSE). |
-| `src/interpretation.ts` | Формат відповіді моделі і `parseInterpretation()`. Модель пише текст із тегами `[1]`, `[2]`…, `[ВІДПОВІДЬ]`, `[ПІДСУМОК]`. Парсер працює і з неповним текстом, тому фронт розбирає відповідь просто під час стріму. |
+| `src/interpretation.ts` | Формат відповіді моделі і `parseInterpretation()`. Модель пише текст із тегами `[1]`, `[2]`…, `[ВІДПОВІДЬ]`, `[ПІДСУМОК]` (англійською — `[ANSWER]`, `[SUMMARY]`; парсер приймає обидва варіанти). Парсер працює і з неповним текстом, тому фронт розбирає відповідь просто під час стріму. |
 | `src/zodiac.ts` | `zodiacSign("YYYY-MM-DD")`: знак зодіаку за датою народження. |
 
 Колода зберігається в коді, а не в БД: вона статична, а в базі лежать лише `cardId`.
@@ -44,7 +45,7 @@ Prisma 7 підключається до Postgres через драйвер-ад
 |---|---|---|
 | `User` | користувач | `email` (унікальний), `passwordHash` (argon2), `name`, `birthDate?`, `birthTime?`, `zodiacSign?`, `role` (USER/ADMIN), `onboardedAt?` (чи бачив правила), `tokenVersion` (збільшується, щоб анулювати всі refresh-токени), `invitedById` |
 | `Invite` | запрошення | `token` (унікальний, випадковий), `maxUses`, `usedCount`, `expiresAt?` |
-| `Reading` | одне гадання | `userId`, `question`, `spreadType`, `status` (`pending` → `streaming` → `done` / `failed`), `interpretation` (JSON: `{cards:[{position,short}], answer}`), `summary` (назва для історії) |
+| `Reading` | одне гадання | `userId`, `question`, `spreadType`, `status` (`pending` → `streaming` → `done` / `failed`), `interpretation` (JSON: `{cards:[{position,short}], answer}`), `summary` (назва для історії), `lang` (`uk`/`en`), `parentId?` (уточнення → кореневе гадання), `shareId?` |
 | `ReadingCard` | карта в гаданні | `readingId`, `cardId`, `position`, `reversed`; пара (readingId, position) унікальна |
 
 Зв'язки: `User 1─* Reading 1─* ReadingCard`, `Invite 1─* User` (хто за яким запрошенням зареєструвався). Якщо видалити гадання, каскадно видаляються і його карти.
@@ -118,6 +119,10 @@ Prisma 7 підключається до Postgres через драйвер-ад
 - якщо сталася помилка, статус стає `failed` і йде подія `{type:'error'}`. Повторний запит до `/stream` пробує ще раз.
 - Генерація не зупиняється, якщо клієнт закрив вкладку: гадання все одно збережеться в історії.
 
+**Уточнююче питання.** `POST /api/readings/:id/follow-ups {question}` → `ReadingsService.followUp`: створює `Reading` з `parentId` (завжди кореневе гадання, тож гілка пласка), `spreadType = CLARIFY` і однією картою, якої ще немає на столі (`drawCards(1, rng, exclude)`). Не більше `MAX_FOLLOW_UPS` на гадання, рахується в денний ліміт. Стрім той самий (`/stream`); для уточнення `followUpContext()` додає в промпт попереднє питання, карти, відповідь і попередні уточнення. `GET /readings/:id` повертає кореневе гадання з `followUps`, а історія (`GET /readings`) показує лише кореневі.
+
+**Мова.** `common/i18n.ts`: middleware кладе мову з cookie `lang` в `AsyncLocalStorage`, а `tr(uk, en)` читає її будь-де в межах запиту (сервіси, guard, повідомлення `class-validator` через `message: () => tr(...)`). Гадання зберігає `lang` (з тіла запиту або cookie); промпт (`systemPrompt(lang)`, `buildUserPrompt(..., lang)`) і повідомлення про помилки тлумачення беруть мову гадання.
+
 **Інші маршрути:** `GET /api/readings` (історія, нові зверху), `GET /api/readings/:id`, `DELETE /api/readings/:id`. Усі запити фільтруються по `userId` поточного користувача, тож чужі гадання недоступні.
 
 ### AI (`ai/`)
@@ -143,6 +148,7 @@ Prisma 7 підключається до Postgres через драйвер-ад
 | `src/middleware.ts` | Ворота: без cookie `sess` будь-яка сторінка редіректить на `/login`. Публічні сторінки: `/login` і `/invite/*`. |
 | `src/app/layout.tsx` | Кореневий layout: шрифти з кирилицею (Forum для заголовків, Cormorant Garamond для тексту), фон `Starfield`, `Providers` (MotionConfig з повагою до `prefers-reduced-motion`). |
 | `src/app/globals.css` | Дизайн-токени (кольори, шрифти через `@theme` Tailwind 4), класи `.panel`, `.btn-gold`, `.field`, `.ornament`, ефект «фольги» `.card-foil`. |
+| `src/lib/i18n.tsx`, `i18n-core.ts`, `i18n-server.ts` | Мова інтерфейсу: `I18nProvider` + `useI18n()` → `{lang, tr, setLang}` для клієнта, `getTr()` для серверних компонентів, `pick()`/`quote()` для будь-якого коду. Рядки пишуться поруч із кодом: `tr('укр', 'eng')`. Вибір зберігається в cookie `lang`; `src/middleware.ts` ставить її на першому візиті з `Accept-Language`. Перемикач — `components/LangSwitch.tsx` (меню, налаштування, сторінки входу і юридичні). |
 | `src/lib/api.ts` | `api<T>(path, {json})`: fetch-обгортка. На 401 один раз викликає `/auth/refresh` (паралельні запити ділять один refresh) і повторює запит; якщо refresh не вдався, веде на `/login`. |
 
 ### Сторінки (маршрути)
@@ -186,7 +192,9 @@ Prisma 7 підключається до Postgres через драйвер-ад
 6. Дельти SSE накопичуються в `raw`, на кожному рендері `parseInterpretation(raw)` дає тексти по картах і відповідь. Коли приходить подія `done`, використовується збережене `reading.interpretation`.
 7. Якщо SSE обірвався (найімовірніше, протух access-токен), фронт один раз робить refresh і перепідключається.
 
-Коли гадання відкривається з історії, `Oracle` завантажує `GET /readings/:id` і показує стіл одразу в стані `settled`. Якщо гадання ще не завершене, відкриває стрім.
+Коли гадання відкривається з історії, `Oracle` завантажує `GET /readings/:id` і показує стіл одразу в стані `settled`. Якщо гадання ще не завершене, відкриває стрім. Посилання на уточнення перенаправляє на його кореневе гадання.
+
+SSE-логіка винесена в хук `useReadingStream.ts`, бо нею користуються і основне гадання, і кожне уточнення. `FollowUps.tsx` — гілка уточнень під відповіддю: поле питання, кнопка «Уточнити», і для кожного уточнення власний `Table` з однією картою (тасування → роздача → розворот) та `ReadingText`.
 
 | Файл | Що робить |
 |---|---|

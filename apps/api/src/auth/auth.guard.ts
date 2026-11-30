@@ -11,6 +11,7 @@ import type { Request } from 'express';
 import { AuthUser, IS_PUBLIC, ROLES } from '../common/decorators';
 import { PrismaService } from '../prisma/prisma.service';
 import { ACCESS_COOKIE } from './cookies';
+import { tr } from '../common/i18n';
 
 /**
  * Global guard: every route requires a valid access-token cookie
@@ -44,7 +45,7 @@ export class AuthGuard implements CanActivate {
       // Role-protected routes check the current role in the DB, not the one baked
       // into the (up to 15 min old) access token, so role changes apply at once.
       const u = await this.prisma.user.findUnique({ where: { id: req.user.id }, select: { role: true } });
-      if (!u || !roles.includes(u.role)) throw new ForbiddenException('Недостатньо прав');
+      if (!u || !roles.includes(u.role)) throw new ForbiddenException(tr('Недостатньо прав', 'Not allowed'));
     }
     return true;
   }

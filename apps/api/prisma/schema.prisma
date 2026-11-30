@@ -23,6 +23,7 @@ enum SpreadType {
   ONE
   THREE
   PATH
+  CLARIFY // one extra card that answers a follow-up question to an earlier reading
 }
 
 model User {
@@ -74,10 +75,17 @@ model Reading {
   model          String?
   /// Random public id for /s/<shareId>; null = private (the default).
   shareId        String?       @unique
+  /// Language of the interpretation: "uk" or "en".
+  lang           String        @default("uk")
+  /// Set on a follow-up question: the reading it clarifies (always the root reading).
+  parent         Reading?      @relation("FollowUps", fields: [parentId], references: [id], onDelete: Cascade)
+  parentId       String?
+  followUps      Reading[]     @relation("FollowUps")
   createdAt      DateTime      @default(now())
   cards          ReadingCard[]
 
   @@index([userId, createdAt])
+  @@index([parentId])
 }
 
 model ReadingCard {

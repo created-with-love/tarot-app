@@ -15,14 +15,17 @@ import type { Interpretation } from './types';
  */
 export const ANSWER_TAG = '[ВІДПОВІДЬ]';
 export const SUMMARY_TAG = '[ПІДСУМОК]';
+/** The same tags for interpretations written in English. The parser accepts both. */
+export const ANSWER_TAG_EN = '[ANSWER]';
+export const SUMMARY_TAG_EN = '[SUMMARY]';
 
 export interface ParsedInterpretation extends Interpretation {
   summary: string;
 }
 
 const CARD_RE = /^\[(\d{1,2})\]\s*[:.\-—–]?\s*(.*)$/u;
-const ANSWER_RE = /^(?:\[ВІДПОВІДЬ\]|ВІДПОВІДЬ\s*:)\s*(.*)$/iu;
-const SUMMARY_RE = /^(?:\[ПІДСУМОК\]|ПІДСУМОК\s*:)\s*(.*)$/iu;
+const ANSWER_RE = /^(?:\[(?:ВІДПОВІДЬ|ANSWER)\]|(?:ВІДПОВІДЬ|ANSWER)\s*:)\s*(.*)$/iu;
+const SUMMARY_RE = /^(?:\[(?:ПІДСУМОК|SUMMARY)\]|(?:ПІДСУМОК|SUMMARY)\s*:)\s*(.*)$/iu;
 
 /** Removes markdown decoration models like to add: "**[1]**", "### [ВІДПОВІДЬ]", "> ...". */
 const stripLead = (t: string) => t.replace(/^[\s#>*_]+/u, '');

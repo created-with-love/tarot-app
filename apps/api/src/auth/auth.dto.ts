@@ -1,4 +1,5 @@
 import { IsEmail, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import { tr } from '../common/i18n';
 
 export class LoginDto {
   @IsEmail()
@@ -36,7 +37,7 @@ export class RegisterDto {
   email!: string;
 
   @IsString()
-  @MinLength(8, { message: 'Пароль має містити щонайменше 8 символів' })
+  @MinLength(8, { message: () => tr('Пароль має містити щонайменше 8 символів', 'The password must be at least 8 characters long') })
   @MaxLength(128)
   password!: string;
 }

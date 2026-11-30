@@ -1,3 +1,4 @@
+import type { Lang } from './lang';
 import type { SpreadType } from './spreads';
 
 export interface PublicUser {
@@ -33,10 +34,17 @@ export interface ReadingDto {
   createdAt: string;
   /** Public id when the owner shared the reading. */
   shareId: string | null;
+  /** Language the interpretation is written in. */
+  lang: Lang;
+  /** Set on a follow-up question: the reading it clarifies. */
+  parentId: string | null;
+  /** Follow-up questions to this reading, oldest first (only on GET of a root reading). */
+  followUps?: ReadingDto[];
 }
 
 /** What anyone with the link sees — nothing about the owner. */
 export interface SharedReadingDto {
+  lang: Lang;
   question: string;
   spreadType: SpreadType;
   summary: string | null;

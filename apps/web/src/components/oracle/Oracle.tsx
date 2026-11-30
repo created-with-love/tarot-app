@@ -1,81 +1,49 @@
 'use client';
 
-import {
-  parseInterpretation,
-  type ReadingDto,
-  type ReadingStreamEvent,
-  type SpreadType,
-} from '@tarot/shared';
+import { parseInterpretation, type ReadingDto, type SpreadType } from '@tarot/shared';
 import { AnimatePresence, motion } from 'motion/react';
 import Link from 'next/link';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, ApiError, refreshSession } from '@/lib/api';
+import { useRouter } from 'next/navigation';
+import { useCallback, useEffect, useState } from 'react';
+import { api, ApiError } from '@/lib/api';
+import { useI18n } from '@/lib/i18n';
 import { useApp } from '../shell/AppContext';
+import { FollowUps } from './FollowUps';
 import { QuestionInput } from './QuestionInput';
 import { ReadingText } from './ReadingText';
 import { ShareButton } from './ShareButton';
 import { UsageLine } from './UsageLine';
 import { Table, type TablePhase } from './Table';
+import { useReadingStream } from './useReadingStream';
+import { quote } from '@/lib/i18n-core';
 
 type Stage = 'idle' | 'loading' | 'table';
 
 const MIN_SHUFFLE_MS = 2200;
 
 /**
- * The main experience: ask → shuffle → deal → reveal → interpretation.
+ * The main experience: ask → shuffle → deal → reveal → interpretation → follow-ups.
  * With `readingId` it shows a saved reading from history.
  */
 export function Oracle({ readingId }: { readingId?: string }) {
   const { user, refreshHistory, newReading, refreshUsage } = useApp();
+  const { tr, lang } = useI18n();
+  const router = useRouter();
   const [stage, setStage] = useState<Stage>(readingId ? 'loading' : 'idle');
   const [phase, setPhase] = useState<TablePhase>('shuffling');
   const [question, setQuestion] = useState('');
   const [spread, setSpread] = useState<SpreadType>('THREE');
   const [reading, setReading] = useState<ReadingDto | null>(null);
-  const [raw, setRaw] = useState('');
-  const [streaming, setStreaming] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [followUps, setFollowUps] = useState<{ reading: ReadingDto; fresh: boolean }[]>([]);
+  const [composing, setComposing] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [textVisible, setTextVisible] = useState(false);
-  const esRef = useRef<EventSource | null>(null);
-
-  useEffect(() => () => esRef.current?.close(), []);
-
-  const openStream = useCallback(
-    (id: string, retried = false) => {
-      esRef.current?.close();
-      setError(null);
-      setRaw('');
-      setStreaming(true);
-      const es = new EventSource(`/api/readings/${id}/stream`);
-      esRef.current = es;
-      let finished = false;
-      es.onmessage = (m) => {
-        const ev = JSON.parse(m.data as string) as ReadingStreamEvent;
-        if (ev.type === 'delta') setRaw((r) => r + ev.text);
-        else {
-          finished = true;
-          es.close();
-          setStreaming(false);
-          if (ev.type === 'done') {
-            setReading(ev.reading);
-            void refreshHistory();
-          } else setError(ev.message);
-        }
-      };
-      es.onerror = () => {
-        es.close();
-        if (finished) return;
-        setStreaming(false);
-        // Most likely the access token expired: refresh once and reconnect.
-        if (!retried) {
-          void refreshSession().then((ok) =>
-            ok ? openStream(id, true) : setError('Зв’язок із картами обірвався. Спробуйте ще раз.'),
-          );
-        } else setError('Зв’язок із картами обірвався. Спробуйте ще раз.');
-      };
-    },
-    [refreshHistory],
-  );
+  const stream = useReadingStream((r) => {
+    setReading(r);
+    void refreshHistory();
+  });
+  const { open: openStream, raw, streaming } = stream;
+  const error = stream.error ?? loadError;
 
   // Load a saved reading from history.
   useEffect(() => {
@@ -84,7 +52,10 @@ export function Oracle({ readingId }: { readingId?: string }) {
     api<ReadingDto>(`/readings/${readingId}`)
       .then((r) => {
         if (cancelled) return;
+        // A follow-up lives on its reading's page.
+        if (r.parentId) return router.replace(`/reading/${r.parentId}`);
         setReading(r);
+        setFollowUps((r.followUps ?? []).map((f) => ({ reading: f, fresh: false })));
         setQuestion(r.question);
         setSpread(r.spreadType);
         setPhase('settled');
@@ -94,27 +65,34 @@ export function Oracle({ readingId }: { readingId?: string }) {
       })
       .catch((e: unknown) => {
         if (!cancelled) {
-          setError(e instanceof ApiError && e.status === 404 ? 'Це гадання не знайдено' : 'Не вдалося завантажити');
+          setLoadError(
+            e instanceof ApiError && e.status === 404
+              ? tr('Це гадання не знайдено', 'This reading was not found')
+              : tr('Не вдалося завантажити', 'Could not load the reading'),
+          );
           setStage('table');
         }
       });
     return () => {
       cancelled = true;
     };
-  }, [readingId, openStream]);
+    // `tr` changes with the language; reloading the reading for that is unnecessary.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [readingId, openStream, router]);
 
   const ask = async (q: string, s: SpreadType) => {
     setQuestion(q);
     setSpread(s);
     setReading(null);
-    setRaw('');
-    setError(null);
+    setFollowUps([]);
+    stream.reset();
+    setLoadError(null);
     setTextVisible(false);
     setPhase('shuffling');
     setStage('table');
     const started = Date.now();
     try {
-      const r = await api<ReadingDto>('/readings', { method: 'POST', json: { question: q, spreadType: s } });
+      const r = await api<ReadingDto>('/readings', { method: 'POST', json: { question: q, spreadType: s, lang } });
       // Start interpreting while the cards are still being shuffled and dealt.
       openStream(r.id);
       window.history.pushState(null, '', `/reading/${r.id}`);
@@ -127,9 +105,21 @@ export function Oracle({ readingId }: { readingId?: string }) {
       void refreshUsage();
     } catch (e) {
       setStage('idle');
-      setError(e instanceof Error ? e.message : 'Щось пішло не так');
+      setLoadError(e instanceof Error ? e.message : tr('Щось пішло не так', 'Something went wrong'));
     }
   };
+
+  const addFollowUp = useCallback(
+    (r: ReadingDto) => {
+      setFollowUps((list) => [...list, { reading: r, fresh: true }]);
+      void refreshUsage();
+    },
+    [refreshUsage],
+  );
+  const settleFollowUp = useCallback(
+    (r: ReadingDto) => setFollowUps((list) => list.map((f) => (f.reading.id === r.id ? { ...f, reading: r } : f))),
+    [],
+  );
 
   const onPhaseDone = useCallback((p: 'dealing' | 'revealing') => {
     if (p === 'dealing') setPhase('revealing');
@@ -162,9 +152,9 @@ export function Oracle({ readingId }: { readingId?: string }) {
               {error && (
                 <p className="mt-3 text-center text-danger">
                   {error}{' '}
-                  {/налаштуван/.test(error) && (
+                  {/налаштуван|settings/.test(error) && (
                     <Link href="/settings" className="whitespace-nowrap text-gold underline">
-                      Налаштування →
+                      {tr('Налаштування →', 'Settings →')}
                     </Link>
                   )}
                 </p>
@@ -195,16 +185,24 @@ export function Oracle({ readingId }: { readingId?: string }) {
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
               >
-                <span className="gold-text">«{question}»</span>
+                <span className="gold-text">{quote(question, reading?.lang ?? lang)}</span>
               </motion.h1>
             )}
 
             {reading || phase === 'shuffling' ? (
-              <Table spreadType={spread} cards={reading?.cards ?? null} phase={phase} onPhaseDone={onPhaseDone} />
+              <Table
+                spreadType={spread}
+                cards={reading?.cards ?? null}
+                phase={phase}
+                onPhaseDone={onPhaseDone}
+                lang={reading?.lang ?? lang}
+              />
             ) : null}
 
             {phase === 'shuffling' && !error && (
-              <p className="text-center italic text-muted">Колода тасується… зосередьтеся на своєму питанні</p>
+              <p className="text-center italic text-muted">
+                {tr('Колода тасується… зосередьтеся на своєму питанні', 'Shuffling the deck… focus on your question')}
+              </p>
             )}
 
             {textVisible && reading && (
@@ -216,17 +214,28 @@ export function Oracle({ readingId }: { readingId?: string }) {
                 streaming={streaming}
                 error={error}
                 onRetry={() => openStream(reading.id)}
+                lang={reading.lang}
               />
             )}
             {!reading && error && <p className="text-center text-danger">{error}</p>}
 
-            {phase === 'settled' && !streaming && (
+            {phase === 'settled' && !streaming && reading?.status === 'done' && (
+              <FollowUps
+                rootId={reading.id}
+                items={followUps}
+                onAdded={addFollowUp}
+                onSettled={settleFollowUp}
+                onAskingChange={setComposing}
+              />
+            )}
+
+            {phase === 'settled' && !streaming && !composing && followUps.every((f) => f.reading.status === 'done') && (
               <div className="flex flex-wrap justify-center gap-3">
                 {reading?.status === 'done' && (
                   <ShareButton reading={reading} onChange={(shareId) => setReading({ ...reading, shareId })} />
                 )}
                 <button onClick={newReading} className="btn-gold">
-                  Нове питання
+                  {tr('Нове питання', 'New question')}
                 </button>
               </div>
             )}
@@ -238,6 +247,7 @@ export function Oracle({ readingId }: { readingId?: string }) {
 }
 
 function Hero({ name }: { name?: string }) {
+  const { tr } = useI18n();
   return (
     <div className="text-center">
       <motion.div
@@ -253,9 +263,11 @@ function Hero({ name }: { name?: string }) {
         </svg>
       </motion.div>
       <h1 className="font-display text-4xl tracking-wide sm:text-5xl">
-        <span className="gold-text">{name ? `Вітаю, ${name}` : 'Карти чекають'}</span>
+        <span className="gold-text">{name ? tr(`Вітаю, ${name}`, `Welcome, ${name}`) : tr('Карти чекають', 'The cards are waiting')}</span>
       </h1>
-      <p className="mt-3 text-lg italic text-muted">Зосередьтеся, вдихніть і поставте своє питання</p>
+      <p className="mt-3 text-lg italic text-muted">
+        {tr('Зосередьтеся, вдихніть і поставте своє питання', 'Focus, take a breath and ask your question')}
+      </p>
     </div>
   );
 }

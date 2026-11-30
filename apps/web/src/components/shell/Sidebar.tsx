@@ -9,16 +9,18 @@ import { usePathname } from 'next/navigation';
 import { useMemo } from 'react';
 import { api } from '@/lib/api';
 import { useApp } from './AppContext';
+import { useI18n } from '@/lib/i18n';
+import { LangSwitch } from '../LangSwitch';
 
-function groupByDate(items: ReadingListItem[]) {
+function groupByDate(items: ReadingListItem[], tr: (uk: string, en: string) => string) {
   const startOfToday = new Date();
   startOfToday.setHours(0, 0, 0, 0);
   const t = startOfToday.getTime();
   const groups: [string, ReadingListItem[]][] = [
-    ['Сьогодні', []],
-    ['Вчора', []],
-    ['Цього тижня', []],
-    ['Раніше', []],
+    [tr('Сьогодні', 'Today'), []],
+    [tr('Вчора', 'Yesterday'), []],
+    [tr('Цього тижня', 'This week'), []],
+    [tr('Раніше', 'Earlier'), []],
   ];
   for (const r of items) {
     const d = new Date(r.createdAt).getTime();
@@ -38,11 +40,12 @@ interface Props {
 
 export function Sidebar({ open, onToggle, onNavigate, onProfile, onInvite }: Props) {
   const { user, history, removeFromHistory, setShowRules, newReading } = useApp();
+  const { tr } = useI18n();
   const pathname = usePathname();
-  const groups = useMemo(() => groupByDate(history ?? []), [history]);
+  const groups = useMemo(() => groupByDate(history ?? [], tr), [history, tr]);
 
   const remove = async (id: string) => {
-    if (!confirm('Видалити це гадання з історії?')) return;
+    if (!confirm(tr('Видалити це гадання з історії?', 'Delete this reading from your history?'))) return;
     await api(`/readings/${id}`, { method: 'DELETE' });
     removeFromHistory(id);
     if (pathname === `/reading/${id}`) newReading();
@@ -61,10 +64,10 @@ export function Sidebar({ open, onToggle, onNavigate, onProfile, onInvite }: Pro
       )}
     >
       <div className={clsx('flex items-center gap-2 p-3', !open && 'md:flex-col')}>
-        <button className="btn-ghost" onClick={onToggle} aria-label={open ? 'Згорнути меню' : 'Розгорнути меню'}>
+        <button className="btn-ghost" onClick={onToggle} aria-label={open ? tr('Згорнути меню', 'Collapse menu') : tr('Розгорнути меню', 'Expand menu')}>
           {open ? <PanelLeftClose size={20} /> : <PanelLeftOpen size={20} />}
         </button>
-        {open && <span className="font-display text-xl tracking-[0.2em] gold-text">АРКАНА</span>}
+        {open && <span className="font-display text-xl tracking-[0.2em] gold-text">{tr('АРКАНА', 'ARCANA')}</span>}
       </div>
 
       <div className={clsx('px-3', !open && 'md:px-2')}>
@@ -77,14 +80,14 @@ export function Sidebar({ open, onToggle, onNavigate, onProfile, onInvite }: Pro
             'flex w-full items-center gap-2 rounded-xl border border-gold/30 px-3 py-2 font-display tracking-wide text-gold-bright transition-colors hover:bg-gold/10',
             !open && 'md:justify-center md:px-0',
           )}
-          title="Нове гадання"
+          title={tr('Нове гадання', 'New reading')}
         >
           <Plus size={18} />
-          {open && 'Нове гадання'}
+          {open && tr('Нове гадання', 'New reading')}
         </button>
       </div>
 
-      <nav className="mt-4 flex-1 overflow-y-auto px-2" aria-label="Історія гадань">
+      <nav className="mt-4 flex-1 overflow-y-auto px-2" aria-label={tr('Історія гадань', 'Reading history')}>
         <AnimatePresence initial={false}>
           {open &&
             groups.map(([label, items]) => (
@@ -111,7 +114,7 @@ export function Sidebar({ open, onToggle, onNavigate, onProfile, onInvite }: Pro
                       <button
                         onClick={() => void remove(r.id)}
                         className="mr-1 rounded p-1 text-muted opacity-0 transition-opacity hover:text-danger focus:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-60"
-                        aria-label="Видалити"
+                        aria-label={tr('Видалити', 'Delete')}
                       >
                         <Trash2 size={14} />
                       </button>
@@ -122,37 +125,42 @@ export function Sidebar({ open, onToggle, onNavigate, onProfile, onInvite }: Pro
             ))}
         </AnimatePresence>
         {open && history?.length === 0 && (
-          <p className="px-3 text-sm italic text-muted">Тут з’являться ваші гадання</p>
+          <p className="px-3 text-sm italic text-muted">{tr('Тут з’являться ваші гадання', 'Your readings will appear here')}</p>
         )}
       </nav>
 
       <div className={clsx('space-y-1 border-t border-line p-2', !open && 'md:flex md:flex-col md:items-center')}>
-        <button className="btn-ghost w-full" onClick={() => setShowRules(true)} title="Як питати карти">
+        {open && (
+          <div className="flex justify-center pb-1 pt-0.5">
+            <LangSwitch />
+          </div>
+        )}
+        <button className="btn-ghost w-full" onClick={() => setShowRules(true)} title={tr('Як питати карти', 'How to ask the cards')}>
           <BookOpen size={18} />
-          {open && 'Як питати карти'}
+          {open && tr('Як питати карти', 'How to ask the cards')}
         </button>
         {user?.role === 'ADMIN' && (
-          <button className="btn-ghost w-full" onClick={onInvite} title="Запросити">
+          <button className="btn-ghost w-full" onClick={onInvite} title={tr('Запросити', 'Invite')}>
             <MailPlus size={18} />
-            {open && 'Запросити'}
+            {open && tr('Запросити', 'Invite')}
           </button>
         )}
         <Link
           href="/settings"
           onClick={onNavigate}
           className={clsx('btn-ghost w-full', pathname === '/settings' && 'text-gold-bright')}
-          title="Налаштування"
+          title={tr('Налаштування', 'Settings')}
         >
           <Settings size={18} />
-          {open && 'Налаштування'}
+          {open && tr('Налаштування', 'Settings')}
         </Link>
-        <button className="btn-ghost w-full" onClick={onProfile} title="Профіль">
+        <button className="btn-ghost w-full" onClick={onProfile} title={tr('Профіль', 'Profile')}>
           <UserRound size={18} />
-          {open && <span className="truncate">{user?.name ?? 'Профіль'}</span>}
+          {open && <span className="truncate">{user?.name ?? tr('Профіль', 'Profile')}</span>}
         </button>
-        <button className="btn-ghost w-full" onClick={() => void logout()} title="Вийти">
+        <button className="btn-ghost w-full" onClick={() => void logout()} title={tr('Вийти', 'Sign out')}>
           <LogOut size={18} />
-          {open && 'Вийти'}
+          {open && tr('Вийти', 'Sign out')}
         </button>
       </div>
     </aside>

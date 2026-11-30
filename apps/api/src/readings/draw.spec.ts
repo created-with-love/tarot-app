@@ -77,3 +77,17 @@ describe('parseInterpretation', () => {
     expect(p.answer).toBe('');
   });
 });
+
+describe('drawCards with excluded cards', () => {
+  it('never draws a card that is already on the table', () => {
+    const taken = DECK.slice(0, 77).map((c) => c.id);
+    for (let i = 0; i < 20; i++) expect(drawCards(1, undefined, taken)[0].cardId).toBe(DECK[77].id);
+  });
+});
+
+describe('parseInterpretation in English', () => {
+  it('accepts [ANSWER] and [SUMMARY]', () => {
+    const p = parseInterpretation('[1]\nThe Sun shines.\n[ANSWER]\nYes.\n[SUMMARY]\nA bright path');
+    expect(p).toEqual({ cards: [{ position: 0, short: 'The Sun shines.' }], answer: 'Yes.', summary: 'A bright path' });
+  });
+});

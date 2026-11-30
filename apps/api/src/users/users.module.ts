@@ -18,6 +18,7 @@ import { IsBoolean, IsISO8601, IsOptional, IsString, Matches, MaxLength, MinLeng
 import { AuthUser, CurrentUser } from '../common/decorators';
 import type { User } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { tr } from '../common/i18n';
 
 class DeleteMeDto {
   /** The user types their email to confirm. */
@@ -59,7 +60,7 @@ export class UsersService {
   async remove(id: string, confirmEmail: string) {
     const u = await this.get(id);
     if (u.email !== confirmEmail.trim().toLowerCase()) {
-      throw new BadRequestException('Email не збігається. Введіть email свого акаунта');
+      throw new BadRequestException(tr('Email не збігається. Введіть email свого акаунта', 'The email doesn’t match. Enter your account’s email'));
     }
     await this.prisma.user.delete({ where: { id } });
   }

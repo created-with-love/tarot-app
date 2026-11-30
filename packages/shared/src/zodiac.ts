@@ -13,3 +13,12 @@ export function zodiacSign(isoDate: string): string | null {
   const key = Number(m[1]) * 100 + Number(m[2]);
   return SIGNS.find(([, end]) => key <= end)?.[0] ?? null;
 }
+
+const SIGN_EN: Record<string, string> = {
+  Козеріг: 'Capricorn', Водолій: 'Aquarius', Риби: 'Pisces', Овен: 'Aries',
+  Телець: 'Taurus', Близнюки: 'Gemini', Рак: 'Cancer', Лев: 'Leo',
+  Діва: 'Virgo', Терези: 'Libra', Скорпіон: 'Scorpio', Стрілець: 'Sagittarius',
+};
+
+/** Signs are stored in Ukrainian; this gives the name in the UI language. */
+export const zodiacName = (sign: string, lang: 'uk' | 'en') => (lang === 'en' ? (SIGN_EN[sign] ?? sign) : sign);

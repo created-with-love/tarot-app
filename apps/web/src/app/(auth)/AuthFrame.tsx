@@ -3,11 +3,15 @@
 import { motion } from 'motion/react';
 import Link from 'next/link';
 import { CardBack } from '@/components/CardBack';
+import { useI18n } from '@/lib/i18n';
+import { LangSwitch } from '@/components/LangSwitch';
 
 /** Shared mystical frame for the login / invite pages. */
 export function AuthFrame({ title, subtitle, children }: { title: string; subtitle?: string; children: React.ReactNode }) {
+  const { tr } = useI18n();
   return (
-    <main className="flex min-h-dvh flex-col items-center justify-center px-4 py-10">
+    <main className="relative flex min-h-dvh flex-col items-center justify-center px-4 py-10">
+      <LangSwitch className="absolute right-4 top-4" />
       <div className="relative mb-8 h-36 w-44" aria-hidden>
         {[-14, 0, 14].map((r, i) => (
           <motion.div
@@ -35,9 +39,9 @@ export function AuthFrame({ title, subtitle, children }: { title: string; subtit
         {children}
       </motion.div>
       <p className="mt-6 text-center text-sm text-muted">
-        <Link href="/privacy" className="hover:text-gold">Конфіденційність</Link>
+        <Link href="/privacy" className="hover:text-gold">{tr('Конфіденційність', 'Privacy')}</Link>
         <span className="mx-2 text-gold-dim">·</span>
-        <Link href="/terms" className="hover:text-gold">Умови</Link>
+        <Link href="/terms" className="hover:text-gold">{tr('Умови', 'Terms')}</Link>
       </p>
     </main>
   );

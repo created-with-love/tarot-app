@@ -23,6 +23,7 @@ import type { ProviderId } from '../ai/providers/types';
 import { AuthUser, CurrentUser } from '../common/decorators';
 import { SecretBox } from '../common/crypto';
 import { PrismaService } from '../prisma/prisma.service';
+import { tr } from '../common/i18n';
 
 const PROVIDERS: ProviderId[] = ['GEMINI', 'OPENAI', 'ANTHROPIC'];
 const MAX_MODELS = 40;
@@ -43,11 +44,17 @@ class ActiveDto {
   @ValidateIf((_, v) => v !== null) @IsIn(PROVIDERS) provider!: ProviderId | null;
 }
 
-const KEY_ERRORS: Record<string, string> = {
-  auth: 'Ключ недійсний або не має доступу. Перевірте, що скопіювали його повністю',
-  quota: 'Ключ прийнято, але на ньому вичерпано ліміт або кредит. Перевірте баланс у кабінеті провайдера',
-  ratelimit: 'Провайдер тимчасово обмежив запити для цього ключа. Спробуйте за хвилину',
-  busy: 'Провайдер зараз не відповідає. Спробуйте за хвилину',
+const KEY_ERRORS: Record<string, () => string> = {
+  auth: () =>
+    tr('Ключ недійсний або не має доступу. Перевірте, що скопіювали його повністю', 'The key is invalid or has no access. Check that you copied all of it'),
+  quota: () =>
+    tr(
+      'Ключ прийнято, але на ньому вичерпано ліміт або кредит. Перевірте баланс у кабінеті провайдера',
+      'The key works, but its quota or credit is used up. Check the balance in the provider’s console',
+    ),
+  ratelimit: () =>
+    tr('Провайдер тимчасово обмежив запити для цього ключа. Спробуйте за хвилину', 'The provider is rate-limiting this key. Try again in a minute'),
+  busy: () => tr('Провайдер зараз не відповідає. Спробуйте за хвилину', 'The provider isn’t responding. Try again in a minute'),
 };
 
 @Injectable()
@@ -66,7 +73,7 @@ export class KeysService {
   }
 
   private requireBox() {
-    if (!this.box) throw new ServiceUnavailableException('Збереження власних ключів зараз недоступне');
+    if (!this.box) throw new ServiceUnavailableException(tr('Збереження власних ключів зараз недоступне', 'Saving your own keys is unavailable right now'));
     return this.box;
   }
 
@@ -77,9 +84,11 @@ export class KeysService {
       models = await this.ai.listModels(provider, apiKey.trim());
     } catch (e) {
       const kind = this.ai.classify(provider, e);
-      throw new BadRequestException(KEY_ERRORS[kind] ?? 'Не вдалося перевірити ключ. Перевірте його і спробуйте ще раз');
+      throw new BadRequestException(
+        KEY_ERRORS[kind]?.() ?? tr('Не вдалося перевірити ключ. Перевірте його і спробуйте ще раз', 'Could not verify the key. Check it and try again'),
+      );
     }
-    if (!models.length) throw new BadRequestException('З цим ключем не знайдено жодної текстової моделі');
+    if (!models.length) throw new BadRequestException(tr('З цим ключем не знайдено жодної текстової моделі', 'No text models are available with this key'));
     return { models: models.slice(0, MAX_MODELS), suggested: models[0] };
   }
 
@@ -100,7 +109,7 @@ export class KeysService {
     if (dto.apiKey) {
       const apiKey = dto.apiKey.trim();
       const { models } = await this.check(provider, apiKey);
-      if (!models.includes(dto.model)) throw new BadRequestException('Цієї моделі немає серед доступних для ключа');
+      if (!models.includes(dto.model)) throw new BadRequestException(tr('Цієї моделі немає серед доступних для ключа', 'This model isn’t available for the key'));
       const data = { encrypted: box.encrypt(apiKey), last4: apiKey.slice(-4), model: dto.model };
       await this.prisma.apiKey.upsert({
         where: { userId_provider: { userId, provider } },
@@ -109,7 +118,7 @@ export class KeysService {
       });
     } else {
       const { count } = await this.prisma.apiKey.updateMany({ where: { userId, provider }, data: { model: dto.model } });
-      if (!count) throw new NotFoundException('Спершу додайте ключ');
+      if (!count) throw new NotFoundException(tr('Спершу додайте ключ', 'Add a key first'));
     }
     if (dto.activate) await this.prisma.user.update({ where: { id: userId }, data: { aiProvider: provider } });
     return this.list(userId);
@@ -125,7 +134,7 @@ export class KeysService {
 
   async setActive(userId: string, provider: ProviderId | null) {
     if (provider && !(await this.prisma.apiKey.findUnique({ where: { userId_provider: { userId, provider } } }))) {
-      throw new BadRequestException('Спершу додайте ключ цього провайдера');
+      throw new BadRequestException(tr('Спершу додайте ключ цього провайдера', 'Add a key for this provider first'));
     }
     await this.prisma.user.update({ where: { id: userId }, data: { aiProvider: provider } });
     return this.list(userId);

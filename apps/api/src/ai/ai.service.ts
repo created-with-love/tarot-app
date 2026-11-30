@@ -1,7 +1,18 @@
 import { Global, Injectable, Logger, Module, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { ANSWER_TAG, getCard, SUMMARY_TAG, type DrawnCard, type SpreadType } from '@tarot/shared';
-import { buildUserPrompt, PromptUser, SYSTEM_PROMPT } from './prompt';
+import {
+  ANSWER_TAG,
+  ANSWER_TAG_EN,
+  cardMeaning,
+  cardName,
+  getCard,
+  SUMMARY_TAG,
+  SUMMARY_TAG_EN,
+  type DrawnCard,
+  type Lang,
+  type SpreadType,
+} from '@tarot/shared';
+import { buildUserPrompt, systemPrompt, type FollowUpContext, type PromptUser } from './prompt';
 import { AnthropicAdapter } from './providers/anthropic';
 import { GeminiAdapter } from './providers/gemini';
 import { OpenAiAdapter } from './providers/openai';
@@ -12,6 +23,9 @@ export interface InterpretRequest {
   spreadType: SpreadType;
   cards: DrawnCard[];
   user: PromptUser;
+  lang?: Lang;
+  /** For a follow-up question: the reading it builds on. */
+  context?: FollowUpContext;
 }
 
 /** The user's own provider key (decrypted) and chosen model. */
@@ -124,10 +138,12 @@ export class AiService implements OnModuleInit {
 
   /** Yields text chunks of the interpretation as they arrive. */
   async *interpret(req: InterpretRequest, own?: OwnKey, served: ServedBy = {}): AsyncGenerator<string> {
-    const prompt = buildUserPrompt(req.question, req.spreadType, req.cards, req.user);
+    const lang = req.lang ?? 'uk';
+    const prompt = buildUserPrompt(req.question, req.spreadType, req.cards, req.user, lang, req.context);
+    const system = systemPrompt(lang);
 
     if (own) {
-      yield* this.run(this.adapters[own.provider], own.apiKey, [own.model], prompt, served, true);
+      yield* this.run(this.adapters[own.provider], own.apiKey, [own.model], system, prompt, served, true);
       return;
     }
     if (!this.appKey) {
@@ -139,7 +155,7 @@ export class AiService implements OnModuleInit {
     // Wait for discovery even if it was started at boot and is still running.
     if (!this.explicitModels) await (this.discovery ?? this.discoverAppModels());
     if (!this.appModels.length) throw new Error('No Gemini models available for the app key');
-    yield* this.run(this.adapters.GEMINI, this.appKey, this.appModels, prompt, served, false);
+    yield* this.run(this.adapters.GEMINI, this.appKey, this.appModels, system, prompt, served, false);
   }
 
   /**
@@ -153,6 +169,7 @@ export class AiService implements OnModuleInit {
     adapter: AiProviderAdapter,
     apiKey: string,
     models: string[],
+    system: string,
     prompt: string,
     served: ServedBy,
     ownKey: boolean,
@@ -171,7 +188,7 @@ export class AiService implements OnModuleInit {
           abort.abort();
         }, this.firstChunkTimeoutMs);
         try {
-          const args = { apiKey, model, system: SYSTEM_PROMPT, prompt, signal: abort.signal };
+          const args = { apiKey, model, system, prompt, signal: abort.signal };
           const stream =
             adapter instanceof GeminiAdapter ? adapter.stream(args, withThinking) : adapter.stream(args);
           for await (const text of stream) {
@@ -231,19 +248,26 @@ export class AiService implements OnModuleInit {
 
   /** Offline fallback so the app is fully usable in development without a key. */
   private async *mock(req: InterpretRequest): AsyncGenerator<string> {
+    const en = req.lang === 'en';
     const parts: string[] = [];
     for (const d of req.cards) {
       const c = getCard(d.cardId)!;
+      const name = cardName(c, req.lang ?? 'uk');
+      const meaning = cardMeaning(c, d.reversed, req.lang ?? 'uk');
       parts.push(
-        `[${d.position + 1}]\n${c.name}${d.reversed ? ' у перевернутому положенні' : ''} говорить про ${
-          d.reversed ? c.reversed : c.upright
-        }.`,
+        en
+          ? `[${d.position + 1}]\n${name}${d.reversed ? ' reversed' : ''} speaks of ${meaning}.`
+          : `[${d.position + 1}]\n${name}${d.reversed ? ' у перевернутому положенні' : ''} говорить про ${meaning}.`,
       );
     }
+    const context = req.context ? (en ? ' This clarifies the earlier reading.' : ' Це уточнення до попереднього гадання.') : '';
     parts.push(
-      `${ANSWER_TAG}\nКарти радять поглянути на ваше питання «${req.question}» спокійно і чесно. ` +
-        'Це тестове тлумачення: додайте GEMINI_API_KEY, щоб отримати справжню відповідь.',
-      `${SUMMARY_TAG}\n${req.question.slice(0, 40)}`,
+      en
+        ? `${ANSWER_TAG_EN}\nThe cards suggest looking at your question “${req.question}” calmly and honestly.${context} ` +
+            'This is a test interpretation: add GEMINI_API_KEY to get a real answer.'
+        : `${ANSWER_TAG}\nКарти радять поглянути на ваше питання «${req.question}» спокійно і чесно.${context} ` +
+            'Це тестове тлумачення: додайте GEMINI_API_KEY, щоб отримати справжню відповідь.',
+      `${en ? SUMMARY_TAG_EN : SUMMARY_TAG}\n${req.question.slice(0, 40)}`,
     );
     for (const word of parts.join('\n').split(/(?<=\s)/)) {
       await new Promise((r) => setTimeout(r, 15));

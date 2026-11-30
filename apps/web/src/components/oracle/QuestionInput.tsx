@@ -5,16 +5,37 @@ import clsx from 'clsx';
 import { Mic, MicOff, Sparkles } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
-import { useSpeech } from '@/lib/useSpeech';
+import { useI18n } from '@/lib/i18n';
+import { SPEECH_ERRORS_EN, SPEECH_ERRORS_UK, useSpeech } from '@/lib/useSpeech';
 
-const CHIP: Record<SpreadType, string> = { ONE: '1 карта', THREE: '3 карти', PATH: '5 карт' };
+type Pair = [uk: string, en: string];
+const CHIP: Partial<Record<SpreadType, Pair>> = {
+  ONE: ['1 карта', '1 card'],
+  THREE: ['3 карти', '3 cards'],
+  PATH: ['5 карт', '5 cards'],
+};
 
-const HINT: Record<SpreadType, { title: string; text: string }> = {
-  ONE: { title: 'Одна карта', text: 'Коротка відповідь або порада на сьогодні. Для простого, конкретного питання.' },
-  THREE: { title: 'Три карти', text: 'Минуле · теперішнє · майбутнє. Показує, звідки росте ситуація і куди вона веде.' },
+const HINT: Partial<Record<SpreadType, { title: Pair; text: Pair }>> = {
+  ONE: {
+    title: ['Одна карта', 'One card'],
+    text: [
+      'Коротка відповідь або порада на сьогодні. Для простого, конкретного питання.',
+      'A short answer or advice for today. For a simple, specific question.',
+    ],
+  },
+  THREE: {
+    title: ['Три карти', 'Three cards'],
+    text: [
+      'Минуле · теперішнє · майбутнє. Показує, звідки росте ситуація і куди вона веде.',
+      'Past · present · future. Shows where the situation comes from and where it is heading.',
+    ],
+  },
   PATH: {
-    title: 'Шлях — п’ять карт',
-    text: 'Суть · перешкода · прихований вплив · порада · результат. Для складного питання, у якому хочеться розібратися глибше.',
+    title: ['Шлях — п’ять карт', 'Path — five cards'],
+    text: [
+      'Суть · перешкода · прихований вплив · порада · результат. Для складного питання, у якому хочеться розібратися глибше.',
+      'Heart · obstacle · hidden influence · advice · outcome. For a complex question you want to explore in depth.',
+    ],
   },
 };
 
@@ -35,11 +56,16 @@ interface Props {
 }
 
 export function QuestionInput({ onAsk, disabled }: Props) {
+  const { tr, lang, locale } = useI18n();
   const [text, setText] = useState('');
   const [spread, setSpread] = useState<SpreadType>('THREE');
   const base = useRef('');
   const area = useRef<HTMLTextAreaElement>(null);
-  const speech = useSpeech((t) => setText((base.current ? base.current + ' ' : '') + t));
+  const speech = useSpeech(
+    (t) => setText((base.current ? base.current + ' ' : '') + t),
+    locale,
+    lang === 'en' ? SPEECH_ERRORS_EN : SPEECH_ERRORS_UK,
+  );
 
   useEffect(() => {
     const el = area.current;
@@ -82,19 +108,19 @@ export function QuestionInput({ onAsk, disabled }: Props) {
               submit();
             }
           }}
-          placeholder={speech.listening ? 'Говоріть, я слухаю…' : 'Що ви хочете запитати у карт?'}
+          placeholder={speech.listening ? tr('Говоріть, я слухаю…', 'Speak, I’m listening…') : tr('Що ви хочете запитати у карт?', 'What would you like to ask the cards?')}
           className="block w-full resize-none bg-transparent px-3 py-2 text-[1.0625rem] outline-none placeholder:italic placeholder:text-muted/70"
-          aria-label="Ваше питання"
+          aria-label={tr('Ваше питання', 'Your question')}
         />
         <div className="flex flex-wrap items-center gap-2 px-1 pb-1">
-          <div className="flex flex-wrap gap-1" role="radiogroup" aria-label="Розклад">
+          <div className="flex flex-wrap gap-1" role="radiogroup" aria-label={tr('Розклад', 'Spread')}>
             {SPREAD_TYPES.map((t) => (
               <button
                 key={t}
                 type="button"
                 role="radio"
                 aria-checked={spread === t}
-                title={SPREADS[t].description}
+                title={SPREADS[t].description[lang]}
                 onClick={() => setSpread(t)}
                 className={clsx(
                   'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-display text-[13px] tracking-wide transition-colors',
@@ -104,7 +130,7 @@ export function QuestionInput({ onAsk, disabled }: Props) {
                 )}
               >
                 <MiniCards n={SPREADS[t].positions.length} />
-                {CHIP[t]}
+                {tr(...CHIP[t]!)}
               </button>
             ))}
           </div>
@@ -117,14 +143,14 @@ export function QuestionInput({ onAsk, disabled }: Props) {
                   'grid h-10 w-10 place-items-center rounded-full transition-colors',
                   speech.listening ? 'animate-pulse bg-amethyst/30 text-text' : 'text-muted hover:bg-white/5 hover:text-gold-bright',
                 )}
-                aria-label={speech.listening ? 'Зупинити запис' : 'Сказати питання голосом'}
+                aria-label={speech.listening ? tr('Зупинити запис', 'Stop recording') : tr('Сказати питання голосом', 'Ask by voice')}
               >
                 {speech.listening ? <MicOff size={19} /> : <Mic size={19} />}
               </button>
             )}
             <button type="button" className="btn-gold h-10" onClick={submit} disabled={!valid || disabled}>
               <Sparkles size={16} />
-              <span className="hidden sm:inline">Розкласти</span>
+              <span className="hidden sm:inline">{tr('Розкласти', 'Draw cards')}</span>
             </button>
           </div>
         </div>
@@ -139,7 +165,7 @@ export function QuestionInput({ onAsk, disabled }: Props) {
             transition={{ duration: 0.2 }}
             className="text-muted"
           >
-            <span className="font-display text-gold">{HINT[spread].title}.</span> {HINT[spread].text}
+            <span className="font-display text-gold">{tr(...HINT[spread]!.title)}.</span> {tr(...HINT[spread]!.text)}
           </motion.p>
         </AnimatePresence>
       </div>

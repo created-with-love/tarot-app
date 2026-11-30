@@ -3,9 +3,11 @@
 import { useState } from 'react';
 import { api } from '@/lib/api';
 import { useApp } from '../shell/AppContext';
+import { useI18n } from '@/lib/i18n';
 
 export function AccountSettings() {
   const { user, setShowProfile } = useApp();
+  const { tr } = useI18n();
   const [confirmEmail, setConfirmEmail] = useState('');
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -23,7 +25,7 @@ export function AccountSettings() {
       await api('/users/me', { method: 'DELETE', json: { confirmEmail } });
       window.location.href = '/login';
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Не вдалося видалити акаунт');
+      setError(e instanceof Error ? e.message : tr('Не вдалося видалити акаунт', 'Could not delete the account'));
       setBusy(false);
     }
   };
@@ -36,48 +38,48 @@ export function AccountSettings() {
           <div className="truncate text-sm text-muted">{user?.email}</div>
         </div>
         <button className="btn-ghost" onClick={() => setShowProfile(true)}>
-          Ім’я та дата народження
+          {tr('Ім’я та дата народження', 'Name and date of birth')}
         </button>
       </div>
 
       <div className="panel flex flex-wrap items-center justify-between gap-3 rounded-xl px-5 py-4">
-        <div className="text-muted">Вийти на всіх пристроях</div>
+        <div className="text-muted">{tr('Вийти на всіх пристроях', 'Sign out on all devices')}</div>
         <button className="btn-ghost" onClick={() => void logoutAll()}>
-          Вийти всюди
+          {tr('Вийти всюди', 'Sign out everywhere')}
         </button>
       </div>
 
       <div className="panel rounded-xl border-danger/30 px-5 py-4">
         {!open ? (
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="text-muted">Видалити акаунт разом з історією гадань і ключами</div>
+            <div className="text-muted">{tr('Видалити акаунт разом з історією гадань і ключами', 'Delete the account with your reading history and keys')}</div>
             <button className="btn-ghost hover:!text-danger" onClick={() => setOpen(true)}>
-              Видалити акаунт
+              {tr('Видалити акаунт', 'Delete account')}
             </button>
           </div>
         ) : (
           <div className="space-y-3">
             <p className="text-danger">
-              Це назавжди. Щоб підтвердити, введіть свій email: <b>{user?.email}</b>
+              {tr('Це назавжди. Щоб підтвердити, введіть свій email:', 'This is permanent. To confirm, enter your email:')} <b>{user?.email}</b>
             </p>
             <input
               className="field"
               type="email"
               value={confirmEmail}
               onChange={(e) => setConfirmEmail(e.target.value)}
-              aria-label="Email для підтвердження"
+              aria-label={tr('Email для підтвердження', 'Email to confirm')}
             />
             {error && <p className="text-danger">{error}</p>}
             <div className="flex flex-wrap justify-end gap-2">
               <button className="btn-ghost" onClick={() => setOpen(false)}>
-                Скасувати
+                {tr('Скасувати', 'Cancel')}
               </button>
               <button
                 className="rounded-full border border-danger/60 px-4 py-2 text-danger transition-colors hover:bg-danger/10 disabled:opacity-40"
                 onClick={() => void remove()}
                 disabled={busy || confirmEmail.trim().toLowerCase() !== user?.email}
               >
-                {busy ? 'Видаляю…' : 'Видалити назавжди'}
+                {busy ? tr('Видаляю…', 'Deleting…') : tr('Видалити назавжди', 'Delete forever')}
               </button>
             </div>
           </div>

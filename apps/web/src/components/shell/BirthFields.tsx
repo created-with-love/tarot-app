@@ -1,7 +1,13 @@
 "use client";
 
-import { zodiacSign } from "@tarot/shared";
+import { zodiacName, zodiacSign, type Lang } from "@tarot/shared";
 import { useId } from "react";
+import { useI18n } from "@/lib/i18n";
+
+const MONTHS_EN = [
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December",
+];
 
 const MONTHS = [
   "січня",
@@ -53,6 +59,7 @@ const daysIn = (month: number, year: number) =>
 /** Validates the parts. Returns API values, or an error message. */
 export function toValues(
   p: BirthParts,
+  lang: Lang = "uk",
 ): { birthDate: string | null; birthTime: string | null } | { error: string } {
   const any = p.day || p.month || p.year;
   let birthDate: string | null = null;
@@ -60,14 +67,16 @@ export function toValues(
     const y = Number(p.year);
     const thisYear = new Date().getFullYear();
     if (!p.day || !p.month)
-      return { error: "Вкажіть день і місяць народження" };
+      return { error: lang === "en" ? "Enter the day and month of birth" : "Вкажіть день і місяць народження" };
     if (!/^\d{4}$/.test(p.year) || y < 1900 || y > thisYear)
-      return { error: `Рік — чотири цифри, від 1900 до ${thisYear}` };
+      return {
+        error: lang === "en" ? `The year is four digits, 1900 to ${thisYear}` : `Рік — чотири цифри, від 1900 до ${thisYear}`,
+      };
     if (Number(p.day) > daysIn(Number(p.month), y))
-      return { error: "У цьому місяці менше днів" };
+      return { error: lang === "en" ? "That month has fewer days" : "У цьому місяці менше днів" };
     birthDate = `${p.year}-${p.month.padStart(2, "0")}-${p.day.padStart(2, "0")}`;
     if (new Date(birthDate) > new Date())
-      return { error: "Дата народження не може бути в майбутньому" };
+      return { error: lang === "en" ? "The birth date can’t be in the future" : "Дата народження не може бути в майбутньому" };
   }
   const birthTime = p.hour ? `${p.hour}:${p.minute || "00"}` : null;
   return { birthDate, birthTime };
@@ -87,6 +96,7 @@ export function BirthFields({
   onChange: (v: BirthParts) => void;
 }) {
   const id = useId();
+  const { tr, lang } = useI18n();
   const set =
     (k: keyof BirthParts) =>
     (e: React.ChangeEvent<HTMLSelectElement | HTMLInputElement>) =>
@@ -112,11 +122,11 @@ export function BirthFields({
     <div className="space-y-4">
       <fieldset>
         <legend className="mb-1 font-display text-sm tracking-wide text-gold-dim">
-          Дата народження
+          {tr("Дата народження", "Date of birth")}
         </legend>
         <div className="grid grid-cols-[4.5rem_1fr_5.5rem] gap-2">
-          <Select aria-label="День" value={value.day} onChange={set("day")}>
-            <option value="">День</option>
+          <Select aria-label={tr("День", "Day")} value={value.day} onChange={set("day")}>
+            <option value="">{tr("День", "Day")}</option>
             {Array.from({ length: maxDay }, (_, i) => (
               <option key={i + 1} value={String(i + 1)}>
                 {i + 1}
@@ -124,12 +134,12 @@ export function BirthFields({
             ))}
           </Select>
           <Select
-            aria-label="Місяць"
+            aria-label={tr("Місяць", "Month")}
             value={value.month}
             onChange={set("month")}
           >
-            <option value="">Місяць</option>
-            {MONTHS.map((m, i) => (
+            <option value="">{tr("Місяць", "Month")}</option>
+            {(lang === "en" ? MONTHS_EN : MONTHS).map((m, i) => (
               <option key={m} value={String(i + 1)}>
                 {m}
               </option>
@@ -137,11 +147,11 @@ export function BirthFields({
           </Select>
           <input
             id={`${id}-year`}
-            aria-label="Рік"
+            aria-label={tr("Рік", "Year")}
             className="field text-center"
             inputMode="numeric"
             autoComplete="bday-year"
-            placeholder="Рік"
+            placeholder={tr("Рік", "Year")}
             value={value.year}
             onChange={set("year")}
           />
@@ -149,7 +159,7 @@ export function BirthFields({
         <p className="mt-1.5 min-h-[1.4em] text-sm text-muted">
           {sign && (
             <>
-              Ваш знак: <span className="text-gold">{sign}</span>
+              {tr("Ваш знак:", "Your sign:")} <span className="text-gold">{zodiacName(sign, lang)}</span>
             </>
           )}
         </p>
@@ -157,19 +167,19 @@ export function BirthFields({
 
       <fieldset>
         <legend className="mb-1 font-display text-sm tracking-wide text-gold-dim">
-          Час народження{" "}
+          {tr("Час народження", "Time of birth")}{" "}
           <span className="font-serif italic normal-case tracking-normal text-muted">
-            (якщо знаєте, можна приблизно)
+            {tr("(якщо знаєте, можна приблизно)", "(if you know it, roughly is fine)")}
           </span>
         </legend>
         <div className="flex items-center gap-2">
           <div className="w-24">
             <Select
-              aria-label="Година"
+              aria-label={tr("Година", "Hour")}
               value={value.hour}
               onChange={set("hour")}
             >
-              <option value="">год</option>
+              <option value="">{tr("год", "hh")}</option>
               {HOURS.map((h) => (
                 <option key={h} value={h}>
                   {h}
@@ -180,12 +190,12 @@ export function BirthFields({
           <span className="text-gold-dim">:</span>
           <div className="w-24">
             <Select
-              aria-label="Хвилини"
+              aria-label={tr("Хвилини", "Minutes")}
               value={value.minute}
               onChange={set("minute")}
               disabled={!value.hour}
             >
-              <option value="">хв</option>
+              <option value="">{tr("хв", "mm")}</option>
               {MINUTES.map((m) => (
                 <option key={m} value={m}>
                   {m}
@@ -199,7 +209,7 @@ export function BirthFields({
               className="btn-ghost whitespace-nowrap text-sm"
               onClick={() => onChange({ ...value, hour: "", minute: "" })}
             >
-              Не знаю
+              {tr("Не знаю", "Don’t know")}
             </button>
           )}
         </div>

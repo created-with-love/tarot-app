@@ -1,6 +1,6 @@
 'use client';
 
-import { getCard, SPREADS, type DrawnCard, type SpreadType } from '@tarot/shared';
+import { cardName, getCard, SPREADS, type DrawnCard, type Lang, type SpreadType } from '@tarot/shared';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CardBack } from '../CardBack';
@@ -15,13 +15,15 @@ interface Props {
   phase: TablePhase;
   /** Called once every card has been dealt / flipped. */
   onPhaseDone?: (phase: 'dealing' | 'revealing') => void;
+  /** Language of position labels and card names. */
+  lang: Lang;
 }
 
 const DEAL_STAGGER = 0.32;
 const REVEAL_STAGGER = 0.55;
 const DECK_SIZE = 9;
 
-export function Table({ spreadType, cards, phase, onPhaseDone }: Props) {
+export function Table({ spreadType, cards, phase, onPhaseDone, lang }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const count = SPREADS[spreadType].positions.length;
@@ -121,9 +123,9 @@ export function Table({ spreadType, cards, phase, onPhaseDone }: Props) {
                     initial={{ opacity: 0 }}
                     animate={{ opacity: revealed ? 1 : 0 }}
                     transition={{ delay: phase === 'revealing' ? i * REVEAL_STAGGER + 0.6 : 0 }}
-                    title={card?.name}
+                    title={card && cardName(card, lang)}
                   >
-                    {SPREADS[spreadType].positions[i].name}
+                    {SPREADS[spreadType].positions[i].name[lang]}
                   </motion.div>
                 </motion.div>
               );

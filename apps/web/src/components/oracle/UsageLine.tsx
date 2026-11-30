@@ -2,19 +2,21 @@
 
 import clsx from 'clsx';
 import Link from 'next/link';
+import { useI18n } from '@/lib/i18n';
 import { PROVIDERS } from '../settings/AiSettings';
 import { useApp } from '../shell/AppContext';
 
 /** "2 of 3 free readings left today · use your own key" under the question box. */
 export function UsageLine() {
   const { usage } = useApp();
+  const { tr } = useI18n();
   if (!usage) return <div className="h-6" />;
   if (usage.ownKey) {
     return (
       <p className="text-center text-sm text-muted">
-        Тлумачить ваш ключ · {PROVIDERS[usage.ownKey.provider].name} · {usage.ownKey.model} ·{' '}
+        {tr('Тлумачить ваш ключ', 'Read with your key')} · {PROVIDERS[usage.ownKey.provider].name} · {usage.ownKey.model} ·{' '}
         <Link href="/settings" className="text-gold hover:underline">
-          змінити
+          {tr('змінити', 'change')}
         </Link>
       </p>
     );
@@ -22,10 +24,12 @@ export function UsageLine() {
   const left = Math.max(0, usage.limit - usage.used);
   return (
     <p className={clsx('text-center text-sm', left ? 'text-muted' : 'text-gold-bright')}>
-      {left ? `Безкоштовних гадань на сьогодні: ${left} з ${usage.limit}` : 'Безкоштовні гадання на сьогодні закінчились'}
+      {left
+        ? tr(`Безкоштовних гадань на сьогодні: ${left} з ${usage.limit}`, `Free readings left today: ${left} of ${usage.limit}`)
+        : tr('Безкоштовні гадання на сьогодні закінчились', 'No free readings left today')}
       {' · '}
       <Link href="/settings" className="text-gold hover:underline">
-        підключити свій ключ
+        {tr('підключити свій ключ', 'use your own key')}
       </Link>
     </p>
   );

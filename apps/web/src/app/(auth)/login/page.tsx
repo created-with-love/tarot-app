@@ -7,9 +7,11 @@ import { Turnstile } from '@/components/auth/Turnstile';
 import { api } from '@/lib/api';
 import { useAuthConfig } from '@/lib/useAuthConfig';
 import { AuthFrame, Field } from '../AuthFrame';
+import { useI18n } from '@/lib/i18n';
 
 export default function LoginPage() {
   const config = useAuthConfig();
+  const { tr } = useI18n();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -21,14 +23,14 @@ export default function LoginPage() {
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (needCaptcha && !captcha) return setError('Зачекайте, поки завершиться перевірка на бота');
+    if (needCaptcha && !captcha) return setError(tr('Зачекайте, поки завершиться перевірка на бота', 'Please wait for the bot check to finish'));
     setBusy(true);
     setError(null);
     try {
       await api('/auth/login', { method: 'POST', json: { email, password, captcha: captcha ?? undefined } });
       window.location.href = '/';
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Не вдалося увійти');
+      setError(err instanceof Error ? err.message : tr('Не вдалося увійти', 'Could not sign in'));
       setBusy(false);
       setCaptcha(null);
       setCaptchaKey((k) => k + 1);
@@ -38,7 +40,14 @@ export default function LoginPage() {
   const open = config?.registration === 'open';
 
   return (
-    <AuthFrame title="Аркана" subtitle={open ? 'Карти таро, що відповідають на ваші питання' : 'Двері відчиняються лише для запрошених'}>
+    <AuthFrame
+      title={tr('Аркана', 'Arcana')}
+      subtitle={
+        open
+          ? tr('Карти таро, що відповідають на ваші питання', 'Tarot cards that answer your questions')
+          : tr('Двері відчиняються лише для запрошених', 'The door opens for invited guests only')
+      }
+    >
       {config?.googleClientId && (
         <>
           <GoogleButton clientId={config.googleClientId} onError={setError} />
@@ -48,7 +57,7 @@ export default function LoginPage() {
       <form onSubmit={submit} className="space-y-4">
         <Field label="Email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
         <Field
-          label="Пароль"
+          label={tr('Пароль', 'Password')}
           type="password"
           autoComplete="current-password"
           required
@@ -58,19 +67,24 @@ export default function LoginPage() {
         {needCaptcha && <Turnstile key={captchaKey} siteKey={config!.turnstileSiteKey!} onToken={setCaptcha} />}
         {error && <p className="text-center text-danger">{error}</p>}
         <button type="submit" className="btn-gold w-full" disabled={busy}>
-          {busy ? 'Відчиняю…' : 'Увійти'}
+          {busy ? tr('Відчиняю…', 'Opening…') : tr('Увійти', 'Sign in')}
         </button>
       </form>
       <p className="mt-6 text-center text-sm text-muted">
         {open ? (
           <>
-            Вперше тут?{' '}
+            {tr('Вперше тут?', 'New here?')}{' '}
             <Link href="/register" className="text-gold hover:underline">
-              Створити акаунт
+              {tr('Створити акаунт', 'Create an account')}
             </Link>
           </>
         ) : (
-          <span className="italic">Немає акаунта? Попросіть запрошення у того, хто дав вам це посилання.</span>
+          <span className="italic">
+            {tr(
+              'Немає акаунта? Попросіть запрошення у того, хто дав вам це посилання.',
+              'No account? Ask whoever gave you this link for an invitation.',
+            )}
+          </span>
         )}
       </p>
     </AuthFrame>

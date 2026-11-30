@@ -34,7 +34,9 @@ It is a personal project I built end-to-end: product, UI/UX, frontend, backend, 
 - **Readings:** 1-card, 3-card (past / present / future) and a 5-card "Path" spread. 78-card Rider–Waite–Smith deck (1909, public domain), upright and reversed meanings.
 - **Animated table:** the deck shuffles, cards fly to layout-computed slots and flip in 3D one by one. A holographic glint follows the cursor. Every animation respects `prefers-reduced-motion`.
 - **Streaming interpretations:** each card's meaning, then a synthesized answer, appear progressively over Server-Sent Events. While the model is still thinking, the cards' classic meanings are already shown.
-- **Voice input:** speech-to-text in Ukrainian through the Web Speech API. The control is hidden where the browser doesn't support it.
+- **Follow-up questions:** under a finished reading you can ask up to three follow-ups. Each draws one more card — never one already on the table — and the model gets the earlier spread, its answer and previous follow-ups as context, so it adds to the reading instead of starting over.
+- **Ukrainian and English:** the whole UI, the card meanings, the AI prompt and the API's messages are bilingual. The first visit picks the language from `Accept-Language`, a switch changes it, and each reading remembers the language it was written in.
+- **Voice input:** speech-to-text in the UI language through the Web Speech API. The control is hidden where the browser doesn't support it.
 - **Accounts:** open sign-up with email/password or **Sign in with Google**, bot protection with Cloudflare Turnstile, an optional invite-only mode, and an onboarding flow (how to ask good questions, optional birth date → zodiac sign for a more personal tone).
 - **Bring your own model:** use the free shared key (Gemini Flash-Lite, 3 readings/day) or connect your own **Google Gemini, OpenAI or Anthropic Claude** key. The key is validated against the provider, you pick a model from the ones it can access, and it is stored encrypted. You can delete it at any time.
 - **Share a reading:** one click creates a public link (`/s/<id>`) with a server-rendered page and a generated Open Graph image, so it previews nicely in messengers. The owner's name is never shown, and the link can be revoked at any time.
@@ -117,10 +119,16 @@ Cards are drawn **on the server** with a partial Fisher–Yates shuffle over `cr
 - **The build needs no network for fonts.** They are self-hosted via `@fontsource` after a flaky Google Fonts fetch failed a production build.
 - **Card art is processed once by a `sharp` pipeline:** trimming, a warm aged tone, a vignette, WebP output.
 
+### Internationalization without a framework
+- **Two languages, strings next to the code.** Components call `tr('укр', 'eng')`; for two languages this is type-safe and simpler than a keyed dictionary. Long texts (legal pages, onboarding rules) have a component per language.
+- **One cookie for everyone.** The `lang` cookie is set by the Next.js middleware on the first visit (from `Accept-Language`) and passed on to that same request, so even the first server render is in the right language. The API sees the same cookie through the first-party proxy.
+- **`AsyncLocalStorage` in the API.** A middleware stores the request's language, and `tr()` reads it anywhere in the call chain — services, guards and even `class-validator` messages — without threading a parameter through every method.
+- **Readings keep their language.** The interpretation's language is saved with the reading; switching the UI later doesn't mix languages inside an old reading.
+
 ### UX details
 - **Mobile-first layout.** The 5-card spread reflows into 3+2 rows on narrow screens, the sidebar becomes a drawer, and the layout handles safe areas.
 - **Accessibility:** ARIA roles on custom radios and dialogs, keyboard support, a pointer cursor on everything clickable, readable typography (Lora for text, Forum for display), sufficient contrast.
-- **Native-feeling forms:** native date pickers were replaced with day / month (Ukrainian month names) / year fields with live zodiac preview and validation.
+- **Native-feeling forms:** native date pickers were replaced with day / month (localized month names) / year fields with live zodiac preview and validation.
 
 ## Testing
 
@@ -184,7 +192,6 @@ e2e/                   Playwright specs
 
 - [ ] "Sign in with ChatGPT" (OpenAI's subscription-backed OAuth): the provider layer is ready, pending OpenAI's approval for server-side apps
 - [ ] Celtic Cross spread and per-card pages with meanings
-- [ ] English UI (i18n)
 - [ ] PWA: installable app, offline history
 
 ## Credits

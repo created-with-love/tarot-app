@@ -1,6 +1,18 @@
-import { ANSWER_TAG, getCard, SPREADS, SUMMARY_TAG, type DrawnCard, type SpreadType } from '@tarot/shared';
+import {
+  ANSWER_TAG,
+  ANSWER_TAG_EN,
+  cardMeaning,
+  getCard,
+  SPREADS,
+  SUMMARY_TAG,
+  SUMMARY_TAG_EN,
+  zodiacName,
+  type DrawnCard,
+  type Lang,
+  type SpreadType,
+} from '@tarot/shared';
 
-export const SYSTEM_PROMPT = `Ти — досвідчений, чуйний таролог. Відповідаєш українською мовою, образно, але ясно.
+const SYSTEM_PROMPT_UK = `Ти — досвідчений, чуйний таролог. Відповідаєш українською мовою, образно, але ясно.
 Твоє завдання — витлумачити розклад карт таро стосовно конкретного питання людини.
 
 Правила:
@@ -20,34 +32,110 @@ ${ANSWER_TAG}
 ${SUMMARY_TAG}
 Назва цього гадання з 3–6 слів для історії`;
 
+const SYSTEM_PROMPT_EN = `You are an experienced, compassionate tarot reader. You answer in English, with imagery but clearly.
+Your task is to interpret a tarot spread in relation to the person's specific question.
+
+Rules:
+- Read each card in its position in the spread, taking into account whether it is upright or reversed.
+- Tie the cards' meanings to the question instead of retelling generic descriptions.
+- Give no medical, legal or financial verdicts; on such topics gently suggest seeing a professional.
+- Don't frighten and don't promise the inevitable: tarot shows tendencies and possibilities, and the choice stays with the person.
+- No markdown headings, lists or emoji.
+
+Response format (follow the tags strictly, each tag on its own line):
+[1]
+2–3 sentences about the first card in its position
+[2]
+... and so on for each card in order
+${ANSWER_TAG_EN}
+A whole answer to the question: 1–3 paragraphs, a synthesis of all the cards and concrete advice.
+${SUMMARY_TAG_EN}
+A 3–6 word title of this reading for the history`;
+
+export const systemPrompt = (lang: Lang) => (lang === 'en' ? SYSTEM_PROMPT_EN : SYSTEM_PROMPT_UK);
+
 export interface PromptUser {
   name?: string | null;
   zodiacSign?: string | null;
 }
 
-export function buildUserPrompt(question: string, spreadType: SpreadType, cards: DrawnCard[], user: PromptUser) {
-  const spread = SPREADS[spreadType];
-  const lines = cards.map((d) => {
-    const card = getCard(d.cardId)!;
-    const pos = spread.positions[d.position];
-    const meaning = d.reversed ? card.reversed : card.upright;
-    return `${d.position + 1}. Позиція «${pos.name}» (${pos.meaning}): ${card.name} (${card.nameEn})${
-      d.reversed ? ', перевернута' : ''
-    } — ключові значення: ${meaning}`;
-  });
+/** An earlier reading that a follow-up question builds on. */
+export interface FollowUpContext {
+  question: string;
+  spreadType: SpreadType;
+  cards: DrawnCard[];
+  answer: string;
+  /** Earlier follow-ups to the same reading, oldest first. */
+  previous: { question: string; card: DrawnCard; answer: string }[];
+}
 
+function cardLine(d: DrawnCard, spreadType: SpreadType, lang: Lang, index = d.position + 1) {
+  const card = getCard(d.cardId)!;
+  const pos = SPREADS[spreadType].positions[d.position];
+  if (lang === 'en') {
+    return `${index}. Position “${pos.name.en}” (${pos.meaning.en}): ${card.nameEn}${
+      d.reversed ? ', reversed' : ''
+    } — key meanings: ${cardMeaning(card, d.reversed, 'en')}`;
+  }
+  return `${index}. Позиція «${pos.name.uk}» (${pos.meaning.uk}): ${card.name} (${card.nameEn})${
+    d.reversed ? ', перевернута' : ''
+  } — ключові значення: ${cardMeaning(card, d.reversed, 'uk')}`;
+}
+
+function contextLines(ctx: FollowUpContext, lang: Lang): string[] {
+  const en = lang === 'en';
+  const spread = SPREADS[ctx.spreadType];
+  const lines = [
+    en
+      ? 'This is a follow-up question to an earlier reading. One extra card has been drawn for it.'
+      : 'Це уточнююче питання до попереднього гадання. Для нього витягнуто одну додаткову карту.',
+    en ? `Earlier question: “${ctx.question}”` : `Попереднє питання: «${ctx.question}»`,
+    `${en ? 'Earlier spread' : 'Попередній розклад'}: ${spread.title[lang]}`,
+    ...ctx.cards.map((c) => cardLine(c, ctx.spreadType, lang)),
+    `${en ? 'Earlier answer' : 'Попередня відповідь'}: ${ctx.answer}`,
+  ];
+  ctx.previous.forEach((p, i) => {
+    const card = getCard(p.card.cardId)!;
+    const name = en ? card.nameEn : card.name;
+    const rev = p.card.reversed ? (en ? ', reversed' : ', перевернута') : '';
+    lines.push(
+      en
+        ? `Follow-up ${i + 1}: “${p.question}” — card ${name}${rev}. Answer: ${p.answer}`
+        : `Уточнення ${i + 1}: «${p.question}» — карта ${name}${rev}. Відповідь: ${p.answer}`,
+    );
+  });
+  lines.push(
+    en
+      ? 'Interpret the new card in the light of the earlier cards and answer. Do not retell the earlier reading; add what is new, and say plainly if the new card supports or changes the earlier advice.'
+      : 'Тлумач нову карту у світлі попередніх карт і відповіді. Не переказуй попереднє гадання; додай нове і прямо скажи, чи нова карта підтверджує, чи змінює попередню пораду.',
+    '',
+  );
+  return lines;
+}
+
+export function buildUserPrompt(
+  question: string,
+  spreadType: SpreadType,
+  cards: DrawnCard[],
+  user: PromptUser,
+  lang: Lang = 'uk',
+  context?: FollowUpContext,
+) {
+  const en = lang === 'en';
+  const spread = SPREADS[spreadType];
   const about = [
-    user.name && `Ім'я: ${user.name}`,
-    user.zodiacSign && `Знак зодіаку: ${user.zodiacSign}`,
+    user.name && `${en ? 'Name' : "Ім'я"}: ${user.name}`,
+    user.zodiacSign && `${en ? 'Zodiac sign' : 'Знак зодіаку'}: ${zodiacName(user.zodiacSign, lang)}`,
   ].filter(Boolean);
 
   return [
-    `Питання: «${question}»`,
-    `Розклад: ${spread.title} — ${spread.description}`,
-    about.length ? `Про людину: ${about.join('; ')}` : '',
-    'Карти:',
-    ...lines,
+    ...(context ? contextLines(context, lang) : []),
+    en ? `Question: “${question}”` : `Питання: «${question}»`,
+    `${en ? 'Spread' : 'Розклад'}: ${spread.title[lang]} — ${spread.description[lang]}`,
+    about.length ? `${en ? 'About the person' : 'Про людину'}: ${about.join('; ')}` : '',
+    en ? 'Cards:' : 'Карти:',
+    ...cards.map((d) => cardLine(d, spreadType, lang)),
   ]
-    .filter(Boolean)
+    .filter((l, i, all) => l !== '' || (i > 0 && all[i - 1] !== ''))
     .join('\n');
 }

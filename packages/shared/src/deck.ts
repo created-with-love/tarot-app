@@ -1,3 +1,5 @@
+import type { Lang } from './lang';
+
 export type Suit = 'wands' | 'cups' | 'swords' | 'pentacles';
 export type Arcana = 'major' | 'minor';
 
@@ -11,6 +13,8 @@ export interface TarotCard {
   nameEn: string;
   upright: string;
   reversed: string;
+  uprightEn: string;
+  reversedEn: string;
 }
 
 type Row = [nameUa: string, nameEn: string, upright: string, reversed: string];
@@ -123,11 +127,106 @@ const MINOR: Record<Suit, [string, string][]> = {
   ],
 };
 
+/** English key meanings, same order as MAJOR: [upright, reversed]. */
+const MAJOR_EN: [string, string][] = [
+  ['new beginnings, spontaneity, faith in the path, freedom', 'recklessness, fear of the leap, chaos, naivety'],
+  ['willpower, skill, resources at hand, action', 'manipulation, scattered energy, untapped potential'],
+  ['intuition, mystery, inner knowing, silence', 'ignored intuition, hidden motives, withdrawal'],
+  ['abundance, nurturing, creativity, fertility', 'dependence, smothering care, creative block'],
+  ['structure, authority, stability, responsibility', 'control, rigidity, tyranny, lack of order'],
+  ['tradition, mentor, belief, institutions', 'rebellion against rules, dogma, your own path'],
+  ['love, choosing with the heart, harmony, values', 'discord, a wrong choice, inner conflict'],
+  ['determination, victory, moving forward, self-control', 'lost direction, aggression, obstacles'],
+  ['inner strength, gentleness, courage, patience', 'self-doubt, weakness, suppressed emotions'],
+  ['soul-searching, seeking truth, solitude, wisdom', 'isolation, loneliness, avoidance'],
+  ['fate, cycles, a turning point, luck', 'bad luck, resisting change, a repeating cycle'],
+  ['fairness, cause and effect, balance, truth', 'injustice, dodging responsibility, bias'],
+  ['pause, a new perspective, sacrifice, letting go', 'stalling, needless sacrifice, resistance'],
+  ['endings, transformation, transition, renewal', 'fear of change, stagnation, clinging to the past'],
+  ['balance, patience, moderation, healing', 'extremes, imbalance, haste'],
+  ['temptation, attachment, the shadow, materialism', 'release, breaking chains, seeing the addiction'],
+  ['sudden upheaval, revelation, shattered illusions', 'disaster averted, fear of change, delay'],
+  ['hope, inspiration, healing, faith', 'despair, disappointment, loss of meaning'],
+  ['illusion, the subconscious, fears, dreams', 'clarity, leaving the fog, release from fear'],
+  ['joy, success, clarity, vitality', 'temporary sadness, overblown optimism, delay'],
+  ['awakening, a calling, reckoning, forgiveness', 'self-criticism, doubt, ignoring the call'],
+  ['completion, wholeness, achievement, travel', 'unfinished business, delay, lack of closure'],
+];
+
+/** English key meanings for ranks 1..14, same order as MINOR. */
+const MINOR_EN: Record<Suit, [string, string][]> = {
+  wands: [
+    ['new passion, inspiration, a creative spark', 'delays, lack of motivation, a false start'],
+    ['planning, choosing a direction, ambition', 'fear of the unknown, indecision'],
+    ['expansion, foresight, first fruits', 'obstacles, delays, narrow vision'],
+    ['celebration, home, stability, joy', 'instability at home, a time of transition'],
+    ['rivalry, conflict, competition', 'avoiding conflict, inner struggle'],
+    ['recognition, victory, public success', 'pride, lack of recognition, a fall'],
+    ['holding your ground, resilience, a challenge', 'exhaustion, giving up, being overwhelmed'],
+    ['speed, news, swift movement', 'delays, haste, frustration'],
+    ['endurance, the last stand, vigilance', 'fatigue, paranoia, wanting to give up'],
+    ['burden, overload, responsibility', 'delegating, dropping the load, burnout'],
+    ['enthusiasm, curiosity, good news', 'superficiality, impatience, bad news'],
+    ['passion in action, adventure, impulsiveness', 'recklessness, scattered energy, anger'],
+    ['confidence, charisma, independence', 'jealousy, demands, insecurity'],
+    ['leadership, vision, enterprise', 'tyranny, impulsiveness, unrealistic expectations'],
+  ],
+  cups: [
+    ['a new feeling, an open heart, love', 'emotional closure, emptiness'],
+    ['union, mutual feeling, partnership', 'a break-up, imbalance in a relationship'],
+    ['friendship, celebration, community', 'overindulgence, gossip, isolation'],
+    ['apathy, contemplation, re-evaluation', 'new opportunities, coming out of apathy'],
+    ['loss, regret, grief', 'acceptance, healing, moving on'],
+    ['nostalgia, childhood, sincerity', 'living in the past, unable to let go'],
+    ['dreams, illusions, too many options', 'clarity, a choice, a sober view'],
+    ['walking away, seeking deeper meaning, disappointment', 'fear of leaving, drifting, returning'],
+    ['contentment, a wish coming true', 'smugness, greed'],
+    ['family happiness, harmony, fulfilment', 'family discord, idealization'],
+    ['tenderness, a creative idea, emotional news', 'emotional immaturity, creative block'],
+    ['romance, charm, an offer', 'moodiness, unrealistic expectations'],
+    ['compassion, intuition, emotional depth', 'absorbing others\' emotions, self-sacrifice'],
+    ['emotional balance, wisdom, diplomacy', 'emotional manipulation, coldness'],
+  ],
+  swords: [
+    ['clarity, a breakthrough, truth', 'confusion, false beliefs, cruelty'],
+    ['indecision, stalemate, a choice', 'information overload, breaking the stalemate'],
+    ['pain, heartbreak, a truth that hurts', 'recovery, forgiveness, releasing pain'],
+    ['rest, recovery, a pause', 'restlessness, burnout, returning to action'],
+    ['conflict, defeat, winning at any cost', 'reconciliation, a wish for change'],
+    ['transition, moving toward calmer waters', 'unfinished business, resisting the transition'],
+    ['cunning, strategy, a roundabout way', 'exposure, conscience, returning to honesty'],
+    ['restriction, a mental trap, helplessness', 'release, a new perspective'],
+    ['anxiety, sleeplessness, fears', 'hope, coming out of the dark'],
+    ['a painful ending, rock bottom, closure', 'recovery, the worst is over'],
+    ['curiosity, watchfulness, new ideas', 'gossip, sharpness, hasty conclusions'],
+    ['quick thinking, ambition, drive', 'impatience, rashness'],
+    ['independence, clarity, honesty', 'coldness, harshness, bitterness'],
+    ['intellect, authority, truth', 'abuse of power, manipulation'],
+  ],
+  pentacles: [
+    ['a new opportunity, prosperity, the seed of success', 'a missed chance, poor planning'],
+    ['balance, flexibility, juggling tasks', 'overload, financial disarray'],
+    ['collaboration, craftsmanship, teamwork', 'poor coordination, mediocrity'],
+    ['thrift, security, control', 'greed, fear of loss, overspending'],
+    ['hardship, scarcity, feeling left out', 'recovery, help arrives, getting through'],
+    ['generosity, exchange, support', 'debt, inequality, strings attached'],
+    ['patience, investment, the long road', 'impatience, wasted effort'],
+    ['diligence, improvement, craft', 'perfectionism, routine without growth'],
+    ['self-sufficiency, comfort, the fruits of labour', 'over-reliance on material things'],
+    ['legacy, family wealth, stability', 'money disputes, loss of stability'],
+    ['study, ambition, practical plans', 'lack of progress, laziness'],
+    ['reliability, method, persistence', 'stagnation, boredom, stubbornness'],
+    ['care, practicality, a cosy home', 'self-neglect, work above all'],
+    ['wealth, success, dependability', 'greed, materialism, stubbornness'],
+  ],
+};
+
 const pad = (n: number) => String(n).padStart(2, '0');
 
 export const DECK: TarotCard[] = [
   ...MAJOR.map(([name, nameEn, upright, reversed], i): TarotCard => ({
     id: `major-${pad(i)}`, arcana: 'major', number: i, name, nameEn, upright, reversed,
+    uprightEn: MAJOR_EN[i][0], reversedEn: MAJOR_EN[i][1],
   })),
   ...(Object.keys(MINOR) as Suit[]).flatMap((suit) =>
     MINOR[suit].map(([upright, reversed], i): TarotCard => ({
@@ -139,9 +238,18 @@ export const DECK: TarotCard[] = [
       nameEn: `${RANKS[i].en} of ${SUIT_NAMES[suit].en}`,
       upright,
       reversed,
+      uprightEn: MINOR_EN[suit][i][0],
+      reversedEn: MINOR_EN[suit][i][1],
     })),
   ),
 ];
 
 const BY_ID = new Map(DECK.map((c) => [c.id, c]));
 export const getCard = (id: string): TarotCard | undefined => BY_ID.get(id);
+
+/** The card's name in the given language. */
+export const cardName = (c: TarotCard, lang: Lang) => (lang === 'en' ? c.nameEn : c.name);
+
+/** Key meanings of the card in its orientation, in the given language. */
+export const cardMeaning = (c: TarotCard, reversed: boolean, lang: Lang) =>
+  lang === 'en' ? (reversed ? c.reversedEn : c.uprightEn) : reversed ? c.reversed : c.upright;

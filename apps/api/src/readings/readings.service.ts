@@ -2,8 +2,10 @@ import { randomBytes } from 'node:crypto';
 import { HttpException, HttpStatus, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
+  MAX_FOLLOW_UPS,
   parseInterpretation,
   SPREADS,
+  type Lang,
   type Interpretation,
   type ReadingDto,
   type ReadingListItem,
@@ -12,7 +14,9 @@ import {
   type SpreadType,
 } from '@tarot/shared';
 import { AiBusyError, AiKeyError, AiService, type ServedBy } from '../ai/ai.service';
+import type { FollowUpContext } from '../ai/prompt';
 import { KeysService } from '../keys/keys.module';
+import { tr } from '../common/i18n';
 import { reportError } from '../common/monitoring';
 import type { Reading, ReadingCard } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -22,23 +26,41 @@ const STALE_STREAM_MS = 2 * 60_000;
 
 const PROVIDER_NAMES = { GEMINI: 'Gemini', OPENAI: 'OpenAI', ANTHROPIC: 'Claude' } as const;
 
-/** What the user sees when interpretation fails. */
-function userMessage(err: unknown): string {
+/** What the user sees when interpretation fails, in the reading's language. */
+function userMessage(err: unknown, lang: Lang): string {
+  const t = (uk: string, en: string) => tr(uk, en, lang);
   if (err instanceof AiKeyError) {
     const name = PROVIDER_NAMES[err.provider];
-    const said = err.detail ? ` Відповідь ${name}: «${err.detail}»` : '';
-    if (err.kind === 'auth') return `Ваш ключ ${name} недійсний або відкликаний. Оновіть його в налаштуваннях.${said}`;
+    const said = err.detail ? t(` Відповідь ${name}: «${err.detail}»`, ` ${name} said: “${err.detail}”`) : '';
+    if (err.kind === 'auth')
+      return t(`Ваш ключ ${name} недійсний або відкликаний. Оновіть його в налаштуваннях.`, `Your ${name} key is invalid or revoked. Update it in settings.`) + said;
     if (err.kind === 'ratelimit')
-      return `${name} тимчасово обмежив кількість запитів для вашого ключа. Спробуйте за хвилину або перемкніться на ключ Аркани в налаштуваннях.${said}`;
+      return (
+        t(
+          `${name} тимчасово обмежив кількість запитів для вашого ключа. Спробуйте за хвилину або перемкніться на ключ Аркани в налаштуваннях.`,
+          `${name} is temporarily rate-limiting your key. Try again in a minute or switch to Arcana’s key in settings.`,
+        ) + said
+      );
     if (err.kind === 'quota')
-      return `${name} відхилив запит через квоту або оплату вашого ключа. Перевірте білінг саме того проєкту, до якого належить ключ, або перемкніться на ключ Аркани в налаштуваннях.${said}`;
-    return `Обрана модель ${name} недоступна для вашого ключа. Виберіть іншу в налаштуваннях.${said}`;
+      return (
+        t(
+          `${name} відхилив запит через квоту або оплату вашого ключа. Перевірте білінг саме того проєкту, до якого належить ключ, або перемкніться на ключ Аркани в налаштуваннях.`,
+          `${name} refused the request because of your key’s quota or billing. Check billing for the exact project the key belongs to, or switch to Arcana’s key in settings.`,
+        ) + said
+      );
+    return t(`Обрана модель ${name} недоступна для вашого ключа. Виберіть іншу в налаштуваннях.`, `The chosen ${name} model isn’t available for your key. Pick another one in settings.`) + said;
   }
-  if (err instanceof AiBusyError) return 'Карти зараз перевантажені — забагато питань до Всесвіту одночасно. Спробуйте за хвилину.';
-  return 'Туман згустився — не вдалося отримати тлумачення. Спробуйте ще раз.';
+  if (err instanceof AiBusyError)
+    return t(
+      'Карти зараз перевантажені — забагато питань до Всесвіту одночасно. Спробуйте за хвилину.',
+      'The cards are overwhelmed — too many questions to the universe at once. Try again in a minute.',
+    );
+  return t('Туман згустився — не вдалося отримати тлумачення. Спробуйте ще раз.', 'The mist thickened — the interpretation didn’t come through. Please try again.');
 }
 
-function toDto(r: Reading & { cards: ReadingCard[] }): ReadingDto {
+type ReadingWithCards = Reading & { cards: ReadingCard[] };
+
+function toDto(r: ReadingWithCards, followUps?: ReadingWithCards[]): ReadingDto {
   return {
     id: r.id,
     question: r.question,
@@ -51,6 +73,9 @@ function toDto(r: Reading & { cards: ReadingCard[] }): ReadingDto {
       .map(({ cardId, position, reversed }) => ({ cardId, position, reversed })),
     createdAt: r.createdAt.toISOString(),
     shareId: r.shareId,
+    lang: r.lang === 'en' ? 'en' : 'uk',
+    parentId: r.parentId,
+    ...(followUps && { followUps: followUps.map((f) => toDto(f)) }),
   };
 }
 
@@ -84,23 +109,32 @@ export class ReadingsService {
     };
   }
 
-  async create(userId: string, question: string, spreadType: SpreadType): Promise<ReadingDto> {
+  /** Throws 429 when the daily limit is reached; returns the active own key, if any. */
+  private async checkLimit(userId: string) {
     const { used, limit, ownKey } = await this.usage(userId);
     if (used >= limit) {
       throw new HttpException(
         ownKey
-          ? 'Ліміт гадань на добу вичерпано. Поверніться трохи згодом.'
-          : `Безкоштовні гадання на сьогодні закінчились (${limit} на добу). Поверніться згодом або підключіть власний ключ AI в налаштуваннях — тоді ліміту майже немає.`,
+          ? tr('Ліміт гадань на добу вичерпано. Поверніться трохи згодом.', 'You’ve reached the daily reading limit. Come back a bit later.')
+          : tr(
+              `Безкоштовні гадання на сьогодні закінчились (${limit} на добу). Поверніться згодом або підключіть власний ключ AI в налаштуваннях — тоді ліміту майже немає.`,
+              `You’ve used today’s free readings (${limit} a day). Come back later, or connect your own AI key in settings — then there’s almost no limit.`,
+            ),
         HttpStatus.TOO_MANY_REQUESTS,
       );
     }
+    return ownKey;
+  }
 
+  async create(userId: string, question: string, spreadType: SpreadType, lang: Lang): Promise<ReadingDto> {
+    const ownKey = await this.checkLimit(userId);
     const cards = drawCards(SPREADS[spreadType].positions.length);
     const reading = await this.prisma.reading.create({
       data: {
         userId,
         question: question.trim(),
         spreadType,
+        lang,
         ownKey: !!ownKey,
         provider: ownKey?.provider ?? null,
         cards: { create: cards },
@@ -110,9 +144,54 @@ export class ReadingsService {
     return toDto(reading);
   }
 
+  /**
+   * A follow-up question to a finished reading: one extra card, never one already on the table,
+   * interpreted with the earlier spread and answers as context. Counts toward the daily limit.
+   */
+  async followUp(userId: string, id: string, question: string): Promise<ReadingDto> {
+    const target = await this.prisma.reading.findFirst({ where: { id, userId }, select: { id: true, parentId: true } });
+    if (!target) throw new NotFoundException();
+    // Follow-ups always hang off the root reading, so the thread stays flat.
+    const root = await this.prisma.reading.findUniqueOrThrow({
+      where: { id: target.parentId ?? target.id },
+      include: { cards: true, followUps: { include: { cards: true } } },
+    });
+    if (root.status !== 'done') {
+      throw new HttpException(tr('Спершу дочекайтеся відповіді карт', 'Wait for the cards to answer first'), HttpStatus.CONFLICT);
+    }
+    if (root.followUps.length >= MAX_FOLLOW_UPS) {
+      throw new HttpException(
+        tr(
+          `До одного гадання можна поставити до ${MAX_FOLLOW_UPS} уточнень. Поставте нове питання.`,
+          `A reading takes up to ${MAX_FOLLOW_UPS} follow-up questions. Ask a new question instead.`,
+        ),
+        HttpStatus.CONFLICT,
+      );
+    }
+    if (root.followUps.some((f) => f.status !== 'done' && f.status !== 'failed')) {
+      throw new HttpException(tr('Карти ще відповідають на попереднє уточнення', 'The cards are still answering the previous follow-up'), HttpStatus.CONFLICT);
+    }
+    const ownKey = await this.checkLimit(userId);
+    const onTable = [...root.cards, ...root.followUps.flatMap((f) => f.cards)].map((c) => c.cardId);
+    const reading = await this.prisma.reading.create({
+      data: {
+        userId,
+        parentId: root.id,
+        question: question.trim(),
+        spreadType: 'CLARIFY',
+        lang: root.lang,
+        ownKey: !!ownKey,
+        provider: ownKey?.provider ?? null,
+        cards: { create: drawCards(1, undefined, onTable) },
+      },
+      include: { cards: true },
+    });
+    return toDto(reading);
+  }
+
   async list(userId: string, take = 50, cursor?: string): Promise<ReadingListItem[]> {
     const rows = await this.prisma.reading.findMany({
-      where: { userId },
+      where: { userId, parentId: null }, // follow-ups live inside their reading
       orderBy: { createdAt: 'desc' },
       take,
       ...(cursor && { cursor: { id: cursor }, skip: 1 }),
@@ -122,16 +201,21 @@ export class ReadingsService {
   }
 
   async get(userId: string, id: string): Promise<ReadingDto> {
-    const r = await this.prisma.reading.findFirst({ where: { id, userId }, include: { cards: true } });
+    const r = await this.prisma.reading.findFirst({
+      where: { id, userId },
+      include: { cards: true, followUps: { include: { cards: true }, orderBy: { createdAt: 'asc' } } },
+    });
     if (!r) throw new NotFoundException();
-    return toDto(r);
+    return toDto(r, r.parentId ? undefined : r.followUps);
   }
 
   /** Makes a finished reading viewable at /s/<shareId>. Idempotent. */
   async share(userId: string, id: string) {
     const r = await this.prisma.reading.findFirst({ where: { id, userId } });
     if (!r) throw new NotFoundException();
-    if (r.status !== 'done') throw new HttpException('Поділитися можна лише готовим гаданням', HttpStatus.CONFLICT);
+    if (r.status !== 'done') {
+      throw new HttpException(tr('Поділитися можна лише готовим гаданням', 'Only a finished reading can be shared'), HttpStatus.CONFLICT);
+    }
     if (r.shareId) return { shareId: r.shareId };
     const updated = await this.prisma.reading.update({
       where: { id },
@@ -149,9 +233,12 @@ export class ReadingsService {
   /** Public view of a shared reading — no owner data. */
   async getShared(shareId: string): Promise<SharedReadingDto> {
     const r = await this.prisma.reading.findUnique({ where: { shareId }, include: { cards: true } });
-    if (!r || r.status !== 'done' || !r.interpretation) throw new NotFoundException('Гадання не знайдено або доступ до нього закрито');
+    if (!r || r.status !== 'done' || !r.interpretation) {
+      throw new NotFoundException(tr('Гадання не знайдено або доступ до нього закрито', 'The reading was not found or is no longer shared'));
+    }
     const dto = toDto(r);
     return {
+      lang: dto.lang,
       question: dto.question,
       spreadType: dto.spreadType,
       summary: dto.summary,
@@ -176,7 +263,7 @@ export class ReadingsService {
       where: { id, userId },
       include: { cards: true, user: { select: { name: true, zodiacSign: true } } },
     });
-    if (!reading) return emit({ type: 'error', message: 'Гадання не знайдено' });
+    if (!reading) return emit({ type: 'error', message: tr('Гадання не знайдено', 'Reading not found') });
     if (reading.status === 'done') return emit({ type: 'done', reading: toDto(reading) });
 
     // Claim the reading so two tabs don't generate it twice.
@@ -194,11 +281,19 @@ export class ReadingsService {
 
     let raw = '';
     const served: ServedBy = {};
+    const dto = toDto(reading);
     try {
-      const dto = toDto(reading);
       const own = reading.ownKey ? await this.keys.ownKeyFor(userId) : null;
+      const context = reading.parentId ? await this.followUpContext(reading.parentId, reading.createdAt) : undefined;
       for await (const text of this.ai.interpret(
-        { question: reading.question, spreadType: reading.spreadType, cards: dto.cards, user: reading.user },
+        {
+          question: reading.question,
+          spreadType: reading.spreadType,
+          cards: dto.cards,
+          user: reading.user,
+          lang: dto.lang,
+          context,
+        },
         own ?? undefined,
         served,
       )) {
@@ -230,7 +325,7 @@ export class ReadingsService {
         reportError(err, { area: 'interpretation', provider: served.provider ?? 'unknown', ownKey: String(reading.ownKey) });
       }
       await this.prisma.reading.update({ where: { id }, data: { status: 'failed' } });
-      emit({ type: 'error', message: userMessage(err) });
+      emit({ type: 'error', message: userMessage(err, dto.lang) });
     }
   }
 
@@ -240,10 +335,34 @@ export class ReadingsService {
     while (Date.now() < deadline) {
       await new Promise((r) => setTimeout(r, 1500));
       const r = await this.prisma.reading.findFirst({ where: { id, userId }, include: { cards: true } });
-      if (!r) return emit({ type: 'error', message: 'Гадання не знайдено' });
+      if (!r) return emit({ type: 'error', message: tr('Гадання не знайдено', 'Reading not found') });
       if (r.status === 'done') return emit({ type: 'done', reading: toDto(r) });
       if (r.status === 'failed') break;
     }
-    emit({ type: 'error', message: 'Не вдалося отримати тлумачення. Спробуйте ще раз.' });
+    emit({ type: 'error', message: tr('Не вдалося отримати тлумачення. Спробуйте ще раз.', 'The interpretation didn’t come through. Please try again.') });
+  }
+
+  /** The earlier reading and the follow-ups asked before this one — context for the model. */
+  private async followUpContext(rootId: string, before: Date): Promise<FollowUpContext | undefined> {
+    const root = await this.prisma.reading.findUnique({
+      where: { id: rootId },
+      include: {
+        cards: true,
+        followUps: { where: { status: 'done', createdAt: { lt: before } }, include: { cards: true }, orderBy: { createdAt: 'asc' } },
+      },
+    });
+    const answer = (root?.interpretation as Interpretation | null)?.answer;
+    if (!root || !answer) return undefined;
+    return {
+      question: root.question,
+      spreadType: root.spreadType,
+      cards: toDto(root).cards,
+      answer,
+      previous: root.followUps.map((f) => ({
+        question: f.question,
+        card: toDto(f).cards[0],
+        answer: (f.interpretation as Interpretation | null)?.answer ?? '',
+      })),
+    };
   }
 }

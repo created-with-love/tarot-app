@@ -16,6 +16,12 @@ interface SpeechRecognitionLike {
 
 type Ctor = new () => SpeechRecognitionLike;
 
+export const SPEECH_ERRORS_UK = {
+  denied: 'Дозвольте доступ до мікрофона в налаштуваннях браузера',
+  failed: 'Не вдалося розпізнати голос',
+};
+export const SPEECH_ERRORS_EN = { denied: 'Allow microphone access in your browser settings', failed: 'Could not recognise speech' };
+
 function getCtor(): Ctor | null {
   if (typeof window === 'undefined') return null;
   const w = window as unknown as { SpeechRecognition?: Ctor; webkitSpeechRecognition?: Ctor };
@@ -26,7 +32,7 @@ function getCtor(): Ctor | null {
  * Browser speech-to-text (free, no server). `onText` receives the
  * full transcript of the current session (final + interim).
  */
-export function useSpeech(onText: (text: string) => void) {
+export function useSpeech(onText: (text: string) => void, locale = 'uk-UA', messages = SPEECH_ERRORS_UK) {
   const [supported, setSupported] = useState(false);
   const [listening, setListening] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -43,7 +49,7 @@ export function useSpeech(onText: (text: string) => void) {
     if (!C) return;
     setError(null);
     const r = new C();
-    r.lang = 'uk-UA';
+    r.lang = locale;
     r.interimResults = true;
     r.continuous = true;
     let finalText = '';
@@ -57,14 +63,14 @@ export function useSpeech(onText: (text: string) => void) {
       cb.current((finalText + interim).trim());
     };
     r.onerror = (e) => {
-      if (e.error === 'not-allowed') setError('Дозвольте доступ до мікрофона в налаштуваннях браузера');
-      else if (e.error !== 'aborted' && e.error !== 'no-speech') setError('Не вдалося розпізнати голос');
+      if (e.error === 'not-allowed') setError(messages.denied);
+      else if (e.error !== 'aborted' && e.error !== 'no-speech') setError(messages.failed);
     };
     r.onend = () => setListening(false);
     rec.current = r;
     r.start();
     setListening(true);
-  }, []);
+  }, [locale, messages]);
 
   useEffect(() => () => rec.current?.stop(), []);
 

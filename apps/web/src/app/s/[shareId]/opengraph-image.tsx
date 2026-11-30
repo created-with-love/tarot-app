@@ -1,4 +1,4 @@
-import { getCard, SPREADS } from '@tarot/shared';
+import { cardName, getCard, SPREADS } from '@tarot/shared';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ImageResponse } from 'next/og';
@@ -6,7 +6,7 @@ import { fetchSharedReading } from '@/lib/server-api';
 
 export const size = { width: 1200, height: 630 };
 export const contentType = 'image/png';
-export const alt = 'Гадання на таро в Аркані';
+export const alt = 'Tarot reading · Аркана';
 
 // Read from disk (Node runtime); included in the server bundle via outputFileTracingIncludes.
 const font = (file: string) => readFile(join(process.cwd(), 'assets/og-fonts', file));
@@ -21,6 +21,9 @@ export default async function Image({ params }: { params: Promise<{ shareId: str
     font('lora-latin-400-normal.woff'),
     fetchSharedReading(shareId),
   ]);
+  // The preview is in the reading's language: that's what the recipients will read.
+  const lang = reading?.lang ?? 'uk';
+  const en = lang === 'en';
   const question = reading?.question ?? 'Карти таро відповідають на ваші питання';
   const cards = (reading?.cards ?? []).slice(0, 5).map((c) => ({ ...c, card: getCard(c.cardId) }));
   const cardW = cards.length > 3 ? 150 : 180;
@@ -41,7 +44,7 @@ export default async function Image({ params }: { params: Promise<{ shareId: str
           fontFamily: 'Lora',
         }}
       >
-        <div style={{ fontFamily: 'Forum', fontSize: 30, letterSpacing: 12, color: '#d6b56c' }}>АРКАНА</div>
+        <div style={{ fontFamily: 'Forum', fontSize: 30, letterSpacing: 12, color: '#d6b56c' }}>{en ? 'ARCANA' : 'АРКАНА'}</div>
         <div
           style={{
             fontFamily: 'Forum',
@@ -53,7 +56,9 @@ export default async function Image({ params }: { params: Promise<{ shareId: str
             display: 'flex',
           }}
         >
-          «{question.length > 120 ? `${question.slice(0, 117)}…` : question}»
+          {en ? '“' : '«'}
+          {question.length > 120 ? `${question.slice(0, 117)}…` : question}
+          {en ? '”' : '»'}
         </div>
         <div style={{ display: 'flex', gap: 24 }}>
           {cards.map((c) => (
@@ -73,16 +78,16 @@ export default async function Image({ params }: { params: Promise<{ shareId: str
               }}
             >
               <div style={{ fontSize: 13, letterSpacing: 3, color: '#b39a63', textTransform: 'uppercase' }}>
-                {reading ? SPREADS[reading.spreadType].positions[c.position].name : ''}
+                {reading ? SPREADS[reading.spreadType].positions[c.position].name[lang] : ''}
               </div>
               <div style={{ fontFamily: 'Forum', fontSize: 22, color: '#f0d595', textAlign: 'center', marginTop: 6 }}>
-                {c.card?.name ?? ''}
+                {c.card ? cardName(c.card, lang) : ''}
               </div>
-              {c.reversed && <div style={{ fontSize: 14, color: '#b9b0cb', marginTop: 4 }}>перевернута</div>}
+              {c.reversed && <div style={{ fontSize: 14, color: '#b9b0cb', marginTop: 4 }}>{en ? 'reversed' : 'перевернута'}</div>}
             </div>
           ))}
         </div>
-        <div style={{ fontSize: 22, color: '#b9b0cb' }}>Запитайте карти й ви — безкоштовно</div>
+        <div style={{ fontSize: 22, color: '#b9b0cb' }}>{en ? 'Ask the cards yourself — free' : 'Запитайте карти й ви — безкоштовно'}</div>
       </div>
     ),
     {

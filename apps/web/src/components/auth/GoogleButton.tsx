@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import { loadScript } from '@/lib/useAuthConfig';
+import { pick, useI18n } from '@/lib/i18n';
 
 interface GoogleId {
   accounts: {
@@ -24,6 +25,7 @@ export function GoogleButton({
   onError: (message: string) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const { lang } = useI18n();
   const [busy, setBusy] = useState(false);
   const errRef = useRef(onError);
   errRef.current = onError;
@@ -43,7 +45,7 @@ export function GoogleButton({
               window.location.href = '/';
             } catch (e) {
               setBusy(false);
-              errRef.current(e instanceof Error ? e.message : 'Не вдалося увійти через Google');
+              errRef.current(e instanceof Error ? e.message : pick(lang, 'Не вдалося увійти через Google', 'Could not sign in with Google'));
             }
           },
         });
@@ -52,15 +54,15 @@ export function GoogleButton({
           size: 'large',
           shape: 'pill',
           text: 'continue_with',
-          locale: 'uk',
+          locale: lang,
           width: Math.min(ref.current.offsetWidth || 320, 400),
         });
       })
-      .catch(() => errRef.current('Не вдалося завантажити вхід через Google'));
+      .catch(() => errRef.current(pick(lang, 'Не вдалося завантажити вхід через Google', 'Could not load Google sign-in')));
     return () => {
       cancelled = true;
     };
-  }, [clientId, inviteToken]);
+  }, [clientId, inviteToken, lang]);
 
   return (
     <div className="relative">
@@ -80,5 +82,6 @@ export function GoogleButton({
 }
 
 export function OrDivider() {
-  return <div className="ornament my-5 text-sm">або</div>;
+  const { tr } = useI18n();
+  return <div className="ornament my-5 text-sm">{tr('або', 'or')}</div>;
 }

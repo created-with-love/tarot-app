@@ -1,8 +1,9 @@
 'use client';
 
-import { getCard, SPREADS, type DrawnCard, type SpreadType } from '@tarot/shared';
+import { cardMeaning, cardName, getCard, SPREADS, type DrawnCard, type Lang, type SpreadType } from '@tarot/shared';
 import { motion } from 'motion/react';
 import Link from 'next/link';
+import { pick } from '@/lib/i18n';
 
 interface Props {
   spreadType: SpreadType;
@@ -12,6 +13,10 @@ interface Props {
   streaming: boolean;
   error?: string | null;
   onRetry?: () => void;
+  /** The reading's language: headings match the interpretation text. */
+  lang: Lang;
+  /** Title of the answer section ("The cards' answer" by default). */
+  answerTitle?: string;
 }
 
 function Paragraphs({ text }: { text: string }) {
@@ -35,17 +40,18 @@ function Paragraphs({ text }: { text: string }) {
   );
 }
 
-function Pending() {
+function Pending({ label }: { label: string }) {
   return (
-    <div className="space-y-2" aria-label="Карти промовляють…">
+    <div className="space-y-2" aria-label={label}>
       <div className="shimmer h-3 w-11/12 rounded bg-white/5" />
       <div className="shimmer h-3 w-8/12 rounded bg-white/5" />
     </div>
   );
 }
 
-export function ReadingText({ spreadType, cards, shorts, answer, streaming, error, onRetry }: Props) {
+export function ReadingText({ spreadType, cards, shorts, answer, streaming, error, onRetry, lang, answerTitle }: Props) {
   const spread = SPREADS[spreadType];
+  const tr = (uk: string, en: string) => pick(lang, uk, en);
   return (
     <div className="mx-auto w-full max-w-2xl space-y-6">
       <div className="grid gap-4">
@@ -62,10 +68,10 @@ export function ReadingText({ spreadType, cards, shorts, answer, streaming, erro
             >
               <div className="mb-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
                 <span className="font-display text-[13px] uppercase tracking-[0.16em] text-gold-dim">
-                  {spread.positions[c.position].name}
+                  {spread.positions[c.position].name[lang]}
                 </span>
-                <span className="font-display text-xl text-gold-bright">{card.name}</span>
-                {c.reversed && <span className="text-sm italic text-muted">перевернута</span>}
+                <span className="font-display text-xl text-gold-bright">{cardName(card, lang)}</span>
+                {c.reversed && <span className="text-sm italic text-muted">{tr('перевернута', 'reversed')}</span>}
               </div>
               {text ? (
                 <Paragraphs text={text} />
@@ -73,10 +79,10 @@ export function ReadingText({ spreadType, cards, shorts, answer, streaming, erro
                 // The cards are known before the AI answers: show their classic
                 // meanings right away instead of a loading skeleton.
                 <div>
-                  <p className="text-muted">{c.reversed ? card.reversed : card.upright}</p>
+                  <p className="text-muted">{cardMeaning(card, c.reversed, lang)}</p>
                   {streaming && (
                     <p className="mt-1 text-sm text-gold-dim" style={{ animation: 'glow-pulse 2.4s ease-in-out infinite' }}>
-                      ✦ карти шепочуть детальніше…
+                      ✦ {tr('карти шепочуть детальніше…', 'the cards are whispering more…')}
                     </p>
                   )}
                 </div>
@@ -89,15 +95,17 @@ export function ReadingText({ spreadType, cards, shorts, answer, streaming, erro
       {(answer || streaming) && !error && (
         <section>
           <div className="ornament mb-4 font-display text-sm uppercase tracking-[0.3em]">
-            <span className="gold-text">Відповідь карт</span>
+            <span className="gold-text">{answerTitle ?? tr('Відповідь карт', 'The cards’ answer')}</span>
           </div>
           <div className="panel rounded-xl px-5 py-5 text-[1.0625rem] leading-[1.8] text-text sm:px-7 sm:py-6">
             {answer ? (
               <Paragraphs text={answer} />
             ) : (
               <>
-                <p className="mb-3 text-center italic text-muted">Карти промовляють… це може зайняти до пів хвилини</p>
-                <Pending />
+                <p className="mb-3 text-center italic text-muted">
+                  {tr('Карти промовляють… це може зайняти до пів хвилини', 'The cards are speaking… this can take up to half a minute')}
+                </p>
+                <Pending label={tr('Карти промовляють…', 'The cards are speaking…')} />
               </>
             )}
           </div>
@@ -106,7 +114,10 @@ export function ReadingText({ spreadType, cards, shorts, answer, streaming, erro
 
       {answer && !streaming && (
         <p className="text-center text-sm italic text-muted">
-          Таро — інструмент для роздумів. Тлумачення створює AI, воно може помилятися і не замінює порад фахівця.
+          {tr(
+            'Таро — інструмент для роздумів. Тлумачення створює AI, воно може помилятися і не замінює порад фахівця.',
+            'Tarot is a tool for reflection. The interpretation is written by AI; it can be wrong and is no substitute for professional advice.',
+          )}
         </p>
       )}
 
@@ -114,14 +125,14 @@ export function ReadingText({ spreadType, cards, shorts, answer, streaming, erro
         <div className="panel rounded-xl px-5 py-4 text-center">
           <p className="mb-3 text-danger">{error}</p>
           <div className="flex flex-wrap justify-center gap-2">
-            {/налаштуван/.test(error) && (
+            {/налаштуван|settings/.test(error) && (
               <Link href="/settings" className="btn-ghost">
-                Відкрити налаштування
+                {tr('Відкрити налаштування', 'Open settings')}
               </Link>
             )}
             {onRetry && (
               <button className="btn-gold" onClick={onRetry}>
-                Спробувати ще раз
+                {tr('Спробувати ще раз', 'Try again')}
               </button>
             )}
           </div>
