@@ -21,9 +21,23 @@ services:
         generateValue: true
       - key: GEMINI_API_KEY
         sync: false
+      # Empty = auto: newest Flash-Lite the key can use (most free requests per day)
       - key: GEMINI_MODEL
-        value: gemini-3.8-flash
+        sync: false
       - key: DAILY_READING_LIMIT
-        value: "10"
+        value: "3"
+      - key: OWN_KEY_DAILY_LIMIT
+        value: "100"
+      - key: REGISTRATION_MODE
+        value: open
+      # Encrypts users' own API keys. Generated once — never change it afterwards.
+      - key: KEY_ENCRYPTION_SECRET
+        generateValue: true
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: TURNSTILE_SITE_KEY
+        sync: false
+      - key: TURNSTILE_SECRET_KEY
+        sync: false
       - key: APP_URL
         sync: false # your Vercel site, e.g. https://tarot-app-xxx.vercel.app (used in the first-invite log line)

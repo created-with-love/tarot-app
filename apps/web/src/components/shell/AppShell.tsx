@@ -11,9 +11,8 @@ import { Sidebar } from './Sidebar';
 const KEY = 'sidebar-open';
 
 function Shell({ children }: { children: React.ReactNode }) {
-  const { showRules, setShowRules } = useApp();
+  const { showRules, setShowRules, showProfile: profile, setShowProfile: setProfile } = useApp();
   const [open, setOpen] = useState(true);
-  const [profile, setProfile] = useState(false);
   const [invite, setInvite] = useState(false);
 
   useEffect(() => {

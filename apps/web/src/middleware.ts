@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 
-const PUBLIC = ['/login', '/invite'];
+const PUBLIC = ['/login', '/register', '/invite', '/privacy', '/terms'];
 
 /** Without a session, every page shows the "invitation only" gate (login). */
 export function middleware(req: NextRequest) {
@@ -11,7 +11,7 @@ export function middleware(req: NextRequest) {
   if (!hasSession && !isPublic) {
     return NextResponse.redirect(new URL('/login', req.url));
   }
-  if (hasSession && pathname === '/login') {
+  if (hasSession && (pathname === '/login' || pathname === '/register')) {
     return NextResponse.redirect(new URL('/', req.url));
   }
   return NextResponse.next();

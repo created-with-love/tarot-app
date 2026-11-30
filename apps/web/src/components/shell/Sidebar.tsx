@@ -2,7 +2,7 @@
 
 import type { ReadingListItem } from '@tarot/shared';
 import clsx from 'clsx';
-import { BookOpen, LogOut, MailPlus, PanelLeftClose, PanelLeftOpen, Plus, Trash2, UserRound } from 'lucide-react';
+import { BookOpen, LogOut, MailPlus, Settings, PanelLeftClose, PanelLeftOpen, Plus, Trash2, UserRound } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -137,6 +137,15 @@ export function Sidebar({ open, onToggle, onNavigate, onProfile, onInvite }: Pro
             {open && 'Запросити'}
           </button>
         )}
+        <Link
+          href="/settings"
+          onClick={onNavigate}
+          className={clsx('btn-ghost w-full', pathname === '/settings' && 'text-gold-bright')}
+          title="Налаштування"
+        >
+          <Settings size={18} />
+          {open && 'Налаштування'}
+        </Link>
         <button className="btn-ghost w-full" onClick={onProfile} title="Профіль">
           <UserRound size={18} />
           {open && <span className="truncate">{user?.name ?? 'Профіль'}</span>}

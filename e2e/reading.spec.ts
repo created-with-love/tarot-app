@@ -25,7 +25,8 @@ test('invite → onboarding → reading → history', async ({ page }, info) => 
   await page.getByLabel('Email').fill(`e2e-${Date.now()}-${p}@test.dev`);
   await page.getByLabel(/Пароль/).fill('moonlight123');
   await snap(page, '02-invite', p);
-  await page.getByRole('button', { name: 'Увійти до кола' }).click();
+  await page.getByRole('checkbox').check();
+  await page.getByRole('button', { name: 'Створити акаунт' }).click();
 
   // First visit: the rules, then the optional profile step
   await expect(page.getByRole('heading', { name: 'Як питати карти' })).toBeVisible();

@@ -1,6 +1,7 @@
 'use client';
 
 import { motion } from 'motion/react';
+import Link from 'next/link';
 import { CardBack } from '@/components/CardBack';
 
 /** Shared mystical frame for the login / invite pages. */
@@ -33,6 +34,11 @@ export function AuthFrame({ title, subtitle, children }: { title: string; subtit
         <div className="ornament my-5 text-xs">✦</div>
         {children}
       </motion.div>
+      <p className="mt-6 text-center text-sm text-muted">
+        <Link href="/privacy" className="hover:text-gold">Конфіденційність</Link>
+        <span className="mx-2 text-gold-dim">·</span>
+        <Link href="/terms" className="hover:text-gold">Умови</Link>
+      </p>
     </main>
   );
 }

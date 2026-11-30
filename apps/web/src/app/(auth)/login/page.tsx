@@ -1,10 +1,14 @@
 'use client';
 
+import Link from 'next/link';
 import { useState } from 'react';
+import { GoogleButton, OrDivider } from '@/components/auth/GoogleButton';
 import { api } from '@/lib/api';
+import { useAuthConfig } from '@/lib/useAuthConfig';
 import { AuthFrame, Field } from '../AuthFrame';
 
 export default function LoginPage() {
+  const config = useAuthConfig();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -23,8 +27,16 @@ export default function LoginPage() {
     }
   };
 
+  const open = config?.registration === 'open';
+
   return (
-    <AuthFrame title="Аркана" subtitle="Двері відчиняються лише для запрошених">
+    <AuthFrame title="Аркана" subtitle={open ? 'Карти таро, що відповідають на ваші питання' : 'Двері відчиняються лише для запрошених'}>
+      {config?.googleClientId && (
+        <>
+          <GoogleButton clientId={config.googleClientId} onError={setError} />
+          <OrDivider />
+        </>
+      )}
       <form onSubmit={submit} className="space-y-4">
         <Field label="Email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
         <Field
@@ -40,7 +52,18 @@ export default function LoginPage() {
           {busy ? 'Відчиняю…' : 'Увійти'}
         </button>
       </form>
-      <p className="mt-6 text-center text-sm italic text-muted">Немає акаунта? Попросіть запрошення у того, хто дав вам це посилання.</p>
+      <p className="mt-6 text-center text-sm text-muted">
+        {open ? (
+          <>
+            Вперше тут?{' '}
+            <Link href="/register" className="text-gold hover:underline">
+              Створити акаунт
+            </Link>
+          </>
+        ) : (
+          <span className="italic">Немає акаунта? Попросіть запрошення у того, хто дав вам це посилання.</span>
+        )}
+      </p>
     </AuthFrame>
   );
 }

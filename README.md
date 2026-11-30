@@ -44,6 +44,13 @@ pnpm e2e                 # Playwright: інвайт → онбординг → �
 5. **Keep-alive**: на cron-job.org (безкоштовно) створіть задачу, яка кожні 10 хвилин відкриває `https://<ваш-сервіс>.onrender.com/api/health`, щоб безкоштовний Render не засинав. GitHub cron не використовуємо: у приватному репозиторії він з'їв би безкоштовні хвилини Actions.
 6. **Перше запрошення.** Поки в базі немає жодного користувача, API при старті сам створює запрошення і пише його в лог: Render → ваш сервіс → **Logs**, рядок `FIRST INVITE (becomes admin): …/invite/<token>`. Хто зареєструється за ним, той стане адміном. Усі наступні запрошення: кнопка **«Запросити»** у боковому меню (її бачить лише адмін).
 
+## Публічний запуск (необов'язкові сервіси)
+
+- **Вхід через Google:** Google Cloud Console → APIs & Services → Credentials → Create OAuth client ID → Web application. Authorized JavaScript origins: адреса сайту на Vercel. Client ID вставте в Render як `GOOGLE_CLIENT_ID`. На OAuth consent screen потрібні лише базові дозволи (email, profile), перевірка Google для них не потрібна.
+- **Захист від ботів:** Cloudflare → Turnstile → Add widget (домен сайту на Vercel). Site key і Secret key вставте в Render як `TURNSTILE_SITE_KEY` і `TURNSTILE_SECRET_KEY`.
+- **Контакт** на сторінках «Конфіденційність» і «Умови»: Vercel → `NEXT_PUBLIC_CONTACT_EMAIL`.
+- `REGISTRATION_MODE=invite` повертає режим «лише за запрошенням».
+
 ## Зображення карт
 
 Колода Rider–Waite–Smith 1909 року (ілюстрації Памели Колман Сміт) є суспільним надбанням. Як оновити зображення:

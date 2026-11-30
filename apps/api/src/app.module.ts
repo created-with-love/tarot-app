@@ -1,5 +1,5 @@
 import { Controller, Get, Module } from '@nestjs/common';
-import { ConfigModule } from '@nestjs/config';
+import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AiModule } from './ai/ai.service';
@@ -38,7 +38,21 @@ class HealthController {
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
-    ThrottlerModule.forRoot([{ ttl: 60_000, limit: 120 }]),
+    ThrottlerModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => {
+        // For local E2E runs only: every test signs up from 127.0.0.1.
+        const skipLocal = config.get<string>('THROTTLE_SKIP_LOCAL') === '1';
+        return {
+          throttlers: [{ ttl: 60_000, limit: 120 }],
+          skipIf: (ctx) => {
+            if (!skipLocal) return false;
+            const ip = ctx.switchToHttp().getRequest<{ ip?: string }>().ip ?? '';
+            return ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
+          },
+        };
+      },
+    }),
     PrismaModule,
     AiModule,
     AuthModule,

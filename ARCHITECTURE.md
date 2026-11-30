@@ -70,10 +70,11 @@ Prisma 7 підключається до Postgres через драйвер-ад
 | `prisma/` | `prisma.service.ts` | `PrismaService` (клієнт БД) як глобальний провайдер: його можна інжектити в будь-який сервіс. |
 | `auth/` | `auth.controller.ts`, `auth.service.ts`, `auth.guard.ts`, `cookies.ts`, `auth.dto.ts` | Реєстрація, вхід, оновлення токенів, вихід. Глобальний guard. |
 | `invites/` | `invites.service.ts`, `invites.controller.ts` | Перевірка і «витрачання» запрошень, створення запрошень (лише ADMIN). |
-| `users/` | `users.module.ts` | `GET/PATCH /api/users/me`: профіль, дата народження, позначка «онбординг пройдено». |
+| `users/` | `users.module.ts` | `GET/PATCH /api/users/me`: профіль, дата народження, позначка «онбординг пройдено». `DELETE /api/users/me`: видалення акаунта (підтвердження email). |
 | `readings/` | `readings.controller.ts`, `readings.service.ts`, `draw.ts` | Створення гадання, історія, SSE-стрім тлумачення. |
-| `ai/` | `ai.service.ts`, `prompt.ts` | Виклик Gemini зі стрімінгом; мок-режим без ключа. |
-| `common/` | `decorators.ts` | `@Public()`, `@AdminOnly()`, `@CurrentUser()`. |
+| `ai/` | `ai.service.ts`, `prompt.ts`, `providers/{gemini,openai,anthropic}.ts` | Тлумачення через спільний ключ Gemini або власний ключ користувача (Gemini / OpenAI / Claude); повтори, запасні моделі, мок без ключа. |
+| `keys/` | `keys.module.ts` | Власні ключі AI: перевірка (список моделей), шифроване збереження, вибір моделі та активного провайдера. |
+| `common/` | `decorators.ts`, `crypto.ts` | `@Public()`, `@AdminOnly()`, `@CurrentUser()`; `SecretBox` (AES-256-GCM для ключів). |
 
 ### Автентифікація (як це працює)
 
@@ -85,6 +86,22 @@ Prisma 7 підключається до Postgres через драйвер-ад
 3. **`AuthGuard`** (`auth.guard.ts`) зареєстровано глобально через `APP_GUARD`, тобто він захищає всі маршрути, крім позначених `@Public()`. Guard перевіряє JWT із cookie `at` і кладе `{id, role}` у `req.user`, а `@CurrentUser()` дістає його в контролері. Якщо в маршруту є `@AdminOnly()`, guard додатково перевіряє роль.
 4. **Оновлення:** `POST /api/auth/refresh` перевіряє `rt` і `tokenVersion` користувача, після чого видає нову пару токенів.
 5. `POST /api/auth/logout` чистить cookie. `logout-all` збільшує `tokenVersion`, і всі старі refresh-токени стають недійсними.
+
+### Реєстрація, Google і захист від ботів
+
+- **Режим реєстрації** задає `REGISTRATION_MODE`: `open` (за замовчуванням) — будь-хто; `invite` — лише за запрошенням. `GET /api/auth/config` віддає фронтенду режим, Google Client ID і ключ сайту Turnstile.
+- **Вхід через Google:** фронтенд (Google Identity Services) отримує ID-токен і шле його на `POST /api/auth/google`. Сервер перевіряє токен (`google-auth-library`, audience = `GOOGLE_CLIENT_ID`), потім знаходить користувача за `googleId`, прив'язує наявний акаунт за підтвердженим email або створює новий. У таких акаунтів немає пароля (`passwordHash = null`).
+- **Turnstile** (`auth/turnstile.service.ts`): якщо задано `TURNSTILE_SITE_KEY` і `TURNSTILE_SECRET_KEY`, реєстрація email+паролем вимагає токен перевірки. Без ключів перевірка вимкнена.
+- **Паролі:** argon2id з 19 МіБ пам'яті (мінімум OWASP): дефолтні 64 МіБ могли вичерпати 512 МБ безкоштовного Render.
+- Перший зареєстрований користувач стає адміном.
+
+### Власні ключі AI
+
+- `POST /api/keys/check {provider, apiKey}` перевіряє ключ запитом списку моделей і повертає доступні текстові моделі (найкраща перша). Ключ при цьому не зберігається.
+- `PUT /api/keys/:provider {apiKey?, model, activate?}` зберігає ключ, зашифрований `SecretBox` (AES-256-GCM, секрет — `KEY_ENCRYPTION_SECRET` лише в Render). Назовні видно тільки останні 4 символи. `PUT /api/keys {provider|null}` вибирає активний провайдер (`null` = спільний ключ Аркани). `DELETE /api/keys/:provider` видаляє ключ.
+- **Ліміти:** зі спільним ключем `DAILY_READING_LIMIT` (3) гадань на 24 год, з власним — `OWN_KEY_DAILY_LIMIT` (100), щоб захистити сервер. `GET /api/readings/usage` віддає використання. Гадання запам'ятовує `ownKey`, `provider` і `model`.
+- Помилки власного ключа (недійсний ключ, вичерпаний кредит, недоступна модель) показуються користувачу з порадою, що робити, і без повторів.
+- Спільний ключ використовує насамперед **Flash-Lite**: на безкоштовному рівні вона дає ≈500 запитів на добу проти ≈20 у Flash.
 
 ### Гадання: шлях запиту
 
@@ -106,7 +123,7 @@ Prisma 7 підключається до Postgres через драйвер-ад
 ### AI (`ai/`)
 
 - `prompt.ts`: `SYSTEM_PROMPT` задає роль таролога, українську мову, обмеження (без медичних, юридичних і фінансових вердиктів) і суворий формат із тегами. `buildUserPrompt()` збирає питання, розклад, карти з позиціями й орієнтацією, базові значення з `deck.ts`, ім'я та знак зодіаку.
-- `ai.service.ts`: `GoogleGenAI.models.generateContentStream` (модель із `GEMINI_MODEL`, за замовчуванням `gemini-3.8-flash`; для моделей 2.x вимикається thinking через `thinkingBudget: 0`, для 3.x+ ставиться `thinkingLevel: LOW`, бо `MINIMAL` модель 3.8-flash відхиляє). **Без `GEMINI_API_KEY`** працює мок: збирає текст у тому ж форматі зі значень карт, тож усе можна розробляти офлайн.
+- `ai.service.ts` + `providers/*`: адаптери з одним інтерфейсом (`stream`, `listModels`, `classify`) для Gemini (`@google/genai`), OpenAI (`openai`, chat completions) і Claude (`@anthropic-ai/sdk`, `messages.stream`, effort `low`). Для Gemini: `generateContentStream` (модель із `GEMINI_MODEL`, за замовчуванням `gemini-3.8-flash`; для моделей 2.x вимикається thinking через `thinkingBudget: 0`, для 3.x+ ставиться `thinkingLevel: LOW`, бо `MINIMAL` модель 3.8-flash відхиляє). **Без `GEMINI_API_KEY`** працює мок: збирає текст у тому ж форматі зі значень карт, тож усе можна розробляти офлайн.
 - **Стійкість до збоїв Gemini.** Поки клієнту ще не відправлено жодного шматка тексту: 500/503/504 повторюються з паузою 1 → 2,5 с; 429 (вичерпана квота моделі) і 404 одразу ведуть до наступної моделі; якщо модель за 20 с не надіслала першого шматка, запит переривається і пробується наступна. Порядок моделей: `GEMINI_MODEL`, потім `GEMINI_FALLBACK_MODELS` або автоматично знайдені для ключа (лог `Gemini model order`). На 400 через `thinkingConfig` запит повторюється без нього. Коли не вийшло ніде, кидається `AiBusyError`, і користувач бачить «карти перевантажені, спробуйте за хвилину». Тести: `ai.service.spec.ts`.
 
 ### Допоміжне
@@ -138,6 +155,9 @@ Prisma 7 підключається до Postgres через драйвер-ад
 | `/invite/[token]` | `app/(auth)/invite/[token]/page.tsx` | Перевіряє запрошення (`GET /api/invites/:token`) і показує форму реєстрації. |
 | `/` | `app/(main)/page.tsx` | Нове гадання. |
 | `/reading/[id]` | `app/(main)/reading/[id]/page.tsx` | Збережене гадання з історії. |
+| `/register` | `app/(auth)/register/page.tsx` | Відкрита реєстрація: Google або email (форма `SignUpForm.tsx`, згода з умовами, Turnstile). |
+| `/settings` | `app/(main)/settings/page.tsx` | Налаштування: вибір AI (спільний ключ або власний — `components/settings/AiSettings.tsx`), акаунт і видалення (`AccountSettings.tsx`). |
+| `/privacy`, `/terms` | `app/(legal)/…` | Політика конфіденційності та умови (публічні). |
 
 `app/(auth)/AuthFrame.tsx` — спільна містична рамка для входу та запрошення (віяло карт, панель).
 `app/(main)/layout.tsx` загортає сторінки в `AppShell`. `app/(main)/OracleRoute.tsx` рендерить `Oracle` з `key`, який залежить від `resetKey` і `readingId`, щоб «Нове гадання» повністю перезапускало компонент.
@@ -219,9 +239,14 @@ QuestionInput ─ask()─► Oracle: phase=shuffling
 | `DATABASE_URL` | Підключення до Postgres (Neon у продакшні). |
 | `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET` | Секрети для підпису токенів. |
 | `GEMINI_API_KEY` | Ключ Gemini; без нього працює мок. |
-| `GEMINI_MODEL` | Модель Gemini (за замовчуванням `gemini-3.8-flash`). |
+| `GEMINI_MODEL` | Необов'язково. Порожньо = автоматично найновіша Flash-Lite, доступна ключу. |
 | `GEMINI_FALLBACK_MODELS` | Необов'язково. Запасні моделі через кому. Якщо порожньо, сервер при старті сам бере до трьох найновіших «flash»-моделей, доступних ключу (див. лог `Gemini model order`). |
-| `DAILY_READING_LIMIT` | Скільки гадань можна зробити за добу. |
+| `DAILY_READING_LIMIT` | Гадань на добу зі спільним ключем (3). |
+| `OWN_KEY_DAILY_LIMIT` | Гадань на добу з власним ключем (100). |
+| `KEY_ENCRYPTION_SECRET` | Шифрує власні ключі користувачів. Не змінювати після запуску. |
+| `REGISTRATION_MODE` | `open` або `invite`. |
+| `GOOGLE_CLIENT_ID` | Client ID для «Увійти через Google». |
+| `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Cloudflare Turnstile для реєстрації. |
 | `PORT` | Порт API. |
 | `APP_URL` | Для скрипта інвайтів. |
 
@@ -230,9 +255,10 @@ QuestionInput ─ask()─► Oracle: phase=shuffling
 | Змінна | Призначення |
 |---|---|
 | `API_URL` | Куди Next проксує `/api`. |
+| `NEXT_PUBLIC_CONTACT_EMAIL` | Контакт на сторінках «Конфіденційність» і «Умови». |
 
 ## 7. Деплой (коротко)
 
 - Vercel (`apps/web`) з `API_URL` → Render (`render.yaml`: збірка, `prisma migrate deploy`, старт `node apps/api/dist/main.js`) → Neon.
-- `.github/workflows/keepalive.yml` пінгує `/api/health`, щоб безкоштовний Render не засинав.
+- cron-job.org кожні 10 хв пінгує `/api/health`, щоб безкоштовний Render не засинав. `/api/health` навмисно не звертається до БД, інакше Neon не засинав би і витрачав безкоштовні CU-години; для перевірки бази є `/api/health/db`.
 - Покроково: див. `README.md`.

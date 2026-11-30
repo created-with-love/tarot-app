@@ -2,6 +2,7 @@
 
 import { getCard, SPREADS, type DrawnCard, type SpreadType } from '@tarot/shared';
 import { motion } from 'motion/react';
+import Link from 'next/link';
 
 interface Props {
   spreadType: SpreadType;
@@ -103,14 +104,27 @@ export function ReadingText({ spreadType, cards, shorts, answer, streaming, erro
         </section>
       )}
 
+      {answer && !streaming && (
+        <p className="text-center text-sm italic text-muted">
+          Таро — інструмент для роздумів. Тлумачення створює AI, воно може помилятися і не замінює порад фахівця.
+        </p>
+      )}
+
       {error && (
         <div className="panel rounded-xl px-5 py-4 text-center">
           <p className="mb-3 text-danger">{error}</p>
-          {onRetry && (
-            <button className="btn-gold" onClick={onRetry}>
-              Спробувати ще раз
-            </button>
-          )}
+          <div className="flex flex-wrap justify-center gap-2">
+            {/налаштуван/.test(error) && (
+              <Link href="/settings" className="btn-ghost">
+                Відкрити налаштування
+              </Link>
+            )}
+            {onRetry && (
+              <button className="btn-gold" onClick={onRetry}>
+                Спробувати ще раз
+              </button>
+            )}
+          </div>
         </div>
       )}
     </div>

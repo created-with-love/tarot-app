@@ -1,6 +1,6 @@
 'use client';
 
-import type { PublicUser, ReadingListItem } from '@tarot/shared';
+import type { PublicUser, ReadingListItem, Usage } from '@tarot/shared';
 import { useRouter } from 'next/navigation';
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { api } from '@/lib/api';
@@ -13,6 +13,11 @@ interface AppState {
   removeFromHistory: (id: string) => void;
   showRules: boolean;
   setShowRules: (v: boolean) => void;
+  /** Readings left today and whether the user's own key is active. */
+  usage: Usage | null;
+  refreshUsage: () => Promise<void>;
+  showProfile: boolean;
+  setShowProfile: (v: boolean) => void;
   /** Changes on every "new reading" so the Oracle remounts fresh. */
   resetKey: number;
   newReading: () => void;
@@ -25,6 +30,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [history, setHistory] = useState<ReadingListItem[] | null>(null);
   const [showRules, setShowRules] = useState(false);
   const [resetKey, setResetKey] = useState(0);
+  const [usage, setUsage] = useState<Usage | null>(null);
+  const [showProfile, setShowProfile] = useState(false);
+
+  const refreshUsage = useCallback(async () => {
+    setUsage(await api<Usage>('/readings/usage'));
+  }, []);
   const router = useRouter();
 
   const newReading = useCallback(() => {
@@ -42,7 +53,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (!u.onboarded) setShowRules(true);
     });
     void refreshHistory();
-  }, [refreshHistory]);
+    void refreshUsage();
+  }, [refreshHistory, refreshUsage]);
 
   const removeFromHistory = useCallback(
     (id: string) => setHistory((h) => h?.filter((r) => r.id !== id) ?? null),
@@ -50,7 +62,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <Ctx.Provider value={{ user, setUser, history, refreshHistory, removeFromHistory, showRules, setShowRules, resetKey, newReading }}>
+    <Ctx.Provider value={{ user, setUser, history, refreshHistory, removeFromHistory, showRules, setShowRules, resetKey, newReading, usage, refreshUsage, showProfile, setShowProfile }}>
       {children}
     </Ctx.Provider>
   );

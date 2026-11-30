@@ -7,11 +7,13 @@ import {
   type SpreadType,
 } from '@tarot/shared';
 import { AnimatePresence, motion } from 'motion/react';
+import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError, refreshSession } from '@/lib/api';
 import { useApp } from '../shell/AppContext';
 import { QuestionInput } from './QuestionInput';
 import { ReadingText } from './ReadingText';
+import { UsageLine } from './UsageLine';
 import { Table, type TablePhase } from './Table';
 
 type Stage = 'idle' | 'loading' | 'table';
@@ -23,7 +25,7 @@ const MIN_SHUFFLE_MS = 2200;
  * With `readingId` it shows a saved reading from history.
  */
 export function Oracle({ readingId }: { readingId?: string }) {
-  const { user, refreshHistory, newReading } = useApp();
+  const { user, refreshHistory, newReading, refreshUsage } = useApp();
   const [stage, setStage] = useState<Stage>(readingId ? 'loading' : 'idle');
   const [phase, setPhase] = useState<TablePhase>('shuffling');
   const [question, setQuestion] = useState('');
@@ -119,6 +121,7 @@ export function Oracle({ readingId }: { readingId?: string }) {
       setReading(r);
       setPhase('dealing');
       void refreshHistory();
+      void refreshUsage();
     } catch (e) {
       setStage('idle');
       setError(e instanceof Error ? e.message : 'Щось пішло не так');
@@ -153,7 +156,19 @@ export function Oracle({ readingId }: { readingId?: string }) {
             <Hero name={user?.name} />
             <div className="w-full max-w-2xl">
               <QuestionInput onAsk={ask} />
-              {error && <p className="mt-3 text-center text-danger">{error}</p>}
+              {error && (
+                <p className="mt-3 text-center text-danger">
+                  {error}{' '}
+                  {/налаштуван/.test(error) && (
+                    <Link href="/settings" className="whitespace-nowrap text-gold underline">
+                      Налаштування →
+                    </Link>
+                  )}
+                </p>
+              )}
+              <div className="mt-4">
+                <UsageLine />
+              </div>
             </div>
           </motion.div>
         )}
