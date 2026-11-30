@@ -42,11 +42,22 @@ export function errorDetail(e: unknown): string {
       const body = JSON.parse(json) as { error?: { message?: string }; message?: string };
       msg = body.error?.message ?? body.message ?? msg;
     } catch {
-      /* not JSON — keep the raw message */
+      // Not valid JSON as a whole (e.g. text after it) — pull out the first "message" string.
+      const m = /"message"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(json)?.[1];
+      if (m) {
+        try {
+          msg = JSON.parse(`"${m}"`) as string;
+        } catch {
+          msg = m;
+        }
+      }
     }
   }
+  // Gemini's 429 starts with boilerplate; the useful part is "Quota exceeded for metric: …, limit: …, model: …".
+  const quota = [...msg.matchAll(/Quota exceeded for metric:[^\n*]*/g)].map((q) => q[0].trim());
+  if (quota.length) msg = quota.join(' · ');
   msg = msg.replace(KEY_LIKE, '[key]').replace(/\s+/g, ' ').trim();
-  return msg.length > 300 ? `${msg.slice(0, 300)}…` : msg;
+  return msg.length > 400 ? `${msg.slice(0, 400)}…` : msg;
 }
 
 /** How long the provider asked us to wait (Retry-After header or Gemini's "retry in 12s"), if it said. */

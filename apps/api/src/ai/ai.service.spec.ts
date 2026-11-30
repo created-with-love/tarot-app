@@ -247,3 +247,22 @@ describe('provider error helpers', () => {
     expect(retryAfterMs(Object.assign(new Error(''), { headers: new Headers({ 'retry-after': '3' }) }))).toBe(3000);
   });
 });
+
+describe('Gemini quota detail', () => {
+  it('shows the "Quota exceeded for metric" lines instead of the boilerplate', () => {
+    const { errorDetail } = jest.requireActual<typeof import('./providers/types')>('./providers/types');
+    const body = {
+      error: {
+        code: 429,
+        message:
+          'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits.\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 0, model: gemini-3.8-flash\nPlease retry in 41s.',
+        status: 'RESOURCE_EXHAUSTED',
+      },
+    };
+    const expected =
+      'Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 0, model: gemini-3.8-flash';
+    expect(errorDetail(new Error(JSON.stringify(body, null, 2)))).toBe(expected);
+    // Even when the JSON can't be parsed as a whole
+    expect(errorDetail(new Error(`${JSON.stringify(body, null, 2)} trailing } junk`))).toBe(expected);
+  });
+});
