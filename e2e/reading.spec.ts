@@ -24,6 +24,7 @@ test('invite → onboarding → reading → history', async ({ page }, info) => 
   await expect(page.getByText('Запрошення згасло')).toBeVisible();
 
   await page.goto(newInvite());
+  await page.waitForLoadState('networkidle'); // don't type before React hydrates
   await page.getByLabel('Як до вас звертатися').fill('Олена');
   await page.getByLabel('Email').fill(`e2e-${Date.now()}-${p}@test.dev`);
   await page.getByLabel(/Пароль/).fill('moonlight123');
