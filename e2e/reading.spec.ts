@@ -32,7 +32,10 @@ test('invite → onboarding → reading → history', async ({ page }, info) => 
   await page.waitForTimeout(900);
   await snap(page, '03-rules', p);
   await page.getByRole('button', { name: 'Зрозуміло' }).click();
-  await page.getByLabel('Дата народження').fill('1993-08-02');
+  await page.getByLabel('День').selectOption('2');
+  await page.getByLabel('Місяць').selectOption('8');
+  await page.getByLabel('Рік').fill('1993');
+  await expect(page.getByText('Ваш знак:')).toContainText('Лев');
   await snap(page, '04-profile', p);
   await page.getByRole('button', { name: 'Зберегти' }).click();
 
@@ -42,7 +45,7 @@ test('invite → onboarding → reading → history', async ({ page }, info) => 
   await snap(page, '05-home', p);
 
   await page.getByLabel('Ваше питання').fill('Що мені варто знати про мій новий проєкт?');
-  await page.getByRole('radio', { name: 'Шлях' }).click();
+  await page.getByRole('radio', { name: '5 карт' }).click();
   await page.getByLabel('Ваше питання').press('Enter');
 
   await page.waitForTimeout(1200);

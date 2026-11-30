@@ -140,7 +140,7 @@ export function Oracle({ readingId }: { readingId?: string }) {
   const answer = saved?.answer ?? parsed.answer;
 
   return (
-    <div className="mx-auto flex min-h-full w-full max-w-4xl flex-col px-4 pb-10 sm:px-8">
+    <div className="mx-auto flex min-h-full w-full max-w-4xl shrink-0 flex-col px-4 pb-[calc(4rem+env(safe-area-inset-bottom))] sm:px-8">
       <AnimatePresence mode="wait">
         {stage === 'idle' && (
           <motion.div

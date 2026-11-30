@@ -22,6 +22,16 @@ async function errorMessage(res: Response) {
   try {
     const body = (await res.json()) as { message?: string | string[] };
     const m = Array.isArray(body.message) ? body.message[0] : body.message;
+    // Nest's default English messages → Ukrainian
+    const generic: Record<number, string> = {
+      400: 'Перевірте введені дані',
+      401: 'Сесія завершилась, увійдіть знову',
+      403: 'Недостатньо прав',
+      404: 'Не знайдено',
+      429: 'Забагато спроб. Зачекайте хвилинку',
+    };
+    if (m && !/^[\x00-\x7F]*$/.test(m)) return m; // already a Ukrainian message
+    if (generic[res.status]) return generic[res.status];
     if (m) return m;
   } catch {}
   if (res.status >= 500 || res.status === 404) return 'Сервер не відповідає. Спробуйте ще раз за хвилину.';

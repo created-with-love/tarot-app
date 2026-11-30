@@ -43,8 +43,8 @@ function Shell({ children }: { children: React.ReactNode }) {
       {open && <div className="fixed inset-0 z-30 bg-black/50 md:hidden" onClick={() => setOpen(false)} aria-hidden />}
 
       <main className="relative flex min-w-0 flex-1 flex-col overflow-y-auto">
-        <div className="sticky top-0 z-20 flex items-center gap-2 p-3 md:hidden">
-          <button className="btn-ghost bg-bg/60 backdrop-blur" onClick={() => setOpen(true)} aria-label="Меню">
+        <div className="sticky top-0 z-20 flex items-center gap-2 border-b border-line bg-bg/85 px-3 py-2 backdrop-blur-md md:hidden">
+          <button className="btn-ghost" onClick={() => setOpen(true)} aria-label="Меню">
             <Menu size={20} />
           </button>
           <span className="font-display tracking-[0.2em] gold-text">АРКАНА</span>

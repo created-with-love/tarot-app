@@ -110,7 +110,7 @@ export function Sidebar({ open, onToggle, onNavigate, onProfile, onInvite }: Pro
                       </Link>
                       <button
                         onClick={() => void remove(r.id)}
-                        className="mr-1 rounded p-1 text-muted opacity-0 transition-opacity hover:text-danger focus:opacity-100 group-hover:opacity-100"
+                        className="mr-1 rounded p-1 text-muted opacity-0 transition-opacity hover:text-danger focus:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-60"
                         aria-label="Видалити"
                       >
                         <Trash2 size={14} />

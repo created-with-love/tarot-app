@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { useApp } from './AppContext';
+import { BirthFields, partsFromValues, toValues } from './BirthFields';
 
 const RULES: [string, string][] = [
   ['Питайте відкрито', 'Замість «Чи вийду я заміж?» спитайте «Що мені варто знати про мої стосунки?». Таро показує шлях, а не ставить вироки «так» чи «ні».'],
@@ -92,12 +93,13 @@ function ProfileStep({
   onCancel: () => void;
 }) {
   const [name, setName] = useState(user?.name ?? '');
-  const [birthDate, setBirthDate] = useState(user?.birthDate ?? '');
-  const [birthTime, setBirthTime] = useState(user?.birthTime ?? '');
+  const [birth, setBirth] = useState(() => partsFromValues(user?.birthDate, user?.birthTime));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const save = async (skip = false) => {
+    const values = toValues(birth);
+    if (!skip && 'error' in values) return setError(values.error);
     setBusy(true);
     setError(null);
     try {
@@ -105,7 +107,7 @@ function ProfileStep({
         method: 'PATCH',
         json: skip
           ? { onboarded: true }
-          : { name: name.trim() || undefined, birthDate: birthDate || null, birthTime: birthTime || null, onboarded: true },
+          : { name: name.trim() || undefined, ...(values as Exclude<typeof values, { error: string }>), onboarded: true },
       });
       onSaved(u);
     } catch (e) {
@@ -133,17 +135,7 @@ function ProfileStep({
           <span className="mb-1 block font-display text-sm tracking-wide text-gold-dim">Ім’я</span>
           <input className="field" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} />
         </label>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <label className="block">
-            <span className="mb-1 block font-display text-sm tracking-wide text-gold-dim">Дата народження</span>
-            <input className="field" type="date" value={birthDate} max={new Date().toISOString().slice(0, 10)} onChange={(e) => setBirthDate(e.target.value)} />
-          </label>
-          <label className="block">
-            <span className="mb-1 block font-display text-sm tracking-wide text-gold-dim">Час (приблизно)</span>
-            <input className="field" type="time" value={birthTime} onChange={(e) => setBirthTime(e.target.value)} />
-          </label>
-        </div>
-        {user?.zodiacSign && <p className="text-sm text-muted">Ваш знак: <span className="text-gold">{user.zodiacSign}</span></p>}
+        <BirthFields value={birth} onChange={(v) => { setBirth(v); setError(null); }} />
       </div>
       {error && <p className="mt-4 text-center text-danger">{error}</p>}
       <div className="mt-8 flex flex-wrap justify-center gap-3">

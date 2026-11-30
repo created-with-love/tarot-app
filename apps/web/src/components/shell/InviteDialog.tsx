@@ -100,7 +100,7 @@ export function InviteDialog({ onClose }: { onClose: () => void }) {
         {copied && <p className="mt-2 text-center text-sm text-gold">Скопійовано</p>}
         {error && <p className="mt-3 text-center text-danger">{error}</p>}
 
-        <div className="mt-8 flex justify-center gap-3">
+        <div className="mt-8 flex flex-wrap-reverse justify-center gap-3">
           <button className="btn-ghost" onClick={onClose}>
             Закрити
           </button>

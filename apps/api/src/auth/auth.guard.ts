@@ -9,6 +9,7 @@ import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import type { Request } from 'express';
 import { AuthUser, IS_PUBLIC, ROLES } from '../common/decorators';
+import { PrismaService } from '../prisma/prisma.service';
 import { ACCESS_COOKIE } from './cookies';
 
 /**
@@ -20,6 +21,7 @@ export class AuthGuard implements CanActivate {
   constructor(
     private readonly jwt: JwtService,
     private readonly reflector: Reflector,
+    private readonly prisma: PrismaService,
   ) {}
 
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
@@ -38,7 +40,12 @@ export class AuthGuard implements CanActivate {
     }
 
     const roles = this.reflector.getAllAndOverride<string[] | undefined>(ROLES, targets);
-    if (roles && !roles.includes(req.user.role)) throw new ForbiddenException();
+    if (roles) {
+      // Role-protected routes check the current role in the DB, not the one baked
+      // into the (up to 15 min old) access token, so role changes apply at once.
+      const u = await this.prisma.user.findUnique({ where: { id: req.user.id }, select: { role: true } });
+      if (!u || !roles.includes(u.role)) throw new ForbiddenException('Недостатньо прав');
+    }
     return true;
   }
 }

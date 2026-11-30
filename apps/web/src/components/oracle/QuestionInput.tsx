@@ -3,8 +3,31 @@
 import { SPREADS, SPREAD_TYPES, type SpreadType } from '@tarot/shared';
 import clsx from 'clsx';
 import { Mic, MicOff, Sparkles } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 import { useSpeech } from '@/lib/useSpeech';
+
+const CHIP: Record<SpreadType, string> = { ONE: '1 карта', THREE: '3 карти', PATH: '5 карт' };
+
+const HINT: Record<SpreadType, { title: string; text: string }> = {
+  ONE: { title: 'Одна карта', text: 'Коротка відповідь або порада на сьогодні. Для простого, конкретного питання.' },
+  THREE: { title: 'Три карти', text: 'Минуле · теперішнє · майбутнє. Показує, звідки росте ситуація і куди вона веде.' },
+  PATH: {
+    title: 'Шлях — п’ять карт',
+    text: 'Суть · перешкода · прихований вплив · порада · результат. Для складного питання, у якому хочеться розібратися глибше.',
+  },
+};
+
+/** Tiny fan of card silhouettes showing how many cards a spread uses. */
+function MiniCards({ n }: { n: number }) {
+  return (
+    <span className="inline-flex items-end gap-[2px]" aria-hidden>
+      {Array.from({ length: n }, (_, i) => (
+        <span key={i} className="h-[11px] w-[7px] rounded-[1.5px] border border-current opacity-80" />
+      ))}
+    </span>
+  );
+}
 
 interface Props {
   onAsk: (question: string, spread: SpreadType) => void;
@@ -74,13 +97,14 @@ export function QuestionInput({ onAsk, disabled }: Props) {
                 title={SPREADS[t].description}
                 onClick={() => setSpread(t)}
                 className={clsx(
-                  'rounded-full border px-3 py-1 font-display text-[13px] tracking-wide transition-colors',
+                  'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-display text-[13px] tracking-wide transition-colors',
                   spread === t
                     ? 'border-gold/70 bg-gold/10 text-gold-bright'
                     : 'border-line text-muted hover:border-gold/40 hover:text-text',
                 )}
               >
-                {SPREADS[t].title}
+                <MiniCards n={SPREADS[t].positions.length} />
+                {CHIP[t]}
               </button>
             ))}
           </div>
@@ -104,6 +128,20 @@ export function QuestionInput({ onAsk, disabled }: Props) {
             </button>
           </div>
         </div>
+      </div>
+      <div className="mt-3 min-h-[3.2em] px-2 text-center text-[15px] leading-snug" aria-live="polite">
+        <AnimatePresence mode="wait">
+          <motion.p
+            key={spread}
+            initial={{ opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.2 }}
+            className="text-muted"
+          >
+            <span className="font-display text-gold">{HINT[spread].title}.</span> {HINT[spread].text}
+          </motion.p>
+        </AnimatePresence>
       </div>
       {speech.error && <p className="mt-2 text-center text-sm text-danger">{speech.error}</p>}
     </div>
