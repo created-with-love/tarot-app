@@ -88,7 +88,7 @@ The full request flow, module map, data model and env reference are in [ARCHITEC
 
   After the first byte, nothing is retried, so the user never sees duplicated text.
 - **Model discovery instead of hard-coded names.** The server lists the models the key can actually use and ranks them: on the shared key it prefers **Flash-Lite**, whose free daily quota is roughly 25× that of Flash. This came straight from production logs: the original model was retired for new API users, then hit `503 high demand` and `429` quota errors.
-- **Problems with a user's own key surface as actionable messages** with the provider's own reason attached (keys redacted). A per-minute rate limit waits out `Retry-After` and retries; exhausted credit (OpenAI `insufficient_quota`, Gemini `limit: 0`, Claude low balance) is reported at once.
+- **Problems with a user's own key surface as short, actionable messages**; the provider's own reason (keys redacted) goes to the server log. A per-minute rate limit waits out `Retry-After` and retries; exhausted credit (OpenAI `insufficient_quota`, Gemini `limit: 0`, Claude low balance) is reported at once.
 
 ### Security
 - **Cookies and tokens:**

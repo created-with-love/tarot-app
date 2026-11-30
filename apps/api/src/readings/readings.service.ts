@@ -29,26 +29,28 @@ const PROVIDER_NAMES = { GEMINI: 'Gemini', OPENAI: 'OpenAI', ANTHROPIC: 'Claude'
 /** What the user sees when interpretation fails, in the reading's language. */
 function userMessage(err: unknown, lang: Lang): string {
   const t = (uk: string, en: string) => tr(uk, en, lang);
+  // Short and actionable. The provider's raw explanation goes to the server log only
+  // (it is part of AiKeyError.message, which stream() logs).
   if (err instanceof AiKeyError) {
     const name = PROVIDER_NAMES[err.provider];
-    const said = err.detail ? t(` Відповідь ${name}: «${err.detail}»`, ` ${name} said: “${err.detail}”`) : '';
     if (err.kind === 'auth')
-      return t(`Ваш ключ ${name} недійсний або відкликаний. Оновіть його в налаштуваннях.`, `Your ${name} key is invalid or revoked. Update it in settings.`) + said;
+      return t(`Ваш ключ ${name} недійсний або відкликаний. Оновіть його в налаштуваннях.`, `Your ${name} key is invalid or revoked. Update it in settings.`);
     if (err.kind === 'ratelimit')
-      return (
-        t(
-          `${name} тимчасово обмежив кількість запитів для вашого ключа. Спробуйте за хвилину або перемкніться на ключ Аркани в налаштуваннях.`,
-          `${name} is temporarily rate-limiting your key. Try again in a minute or switch to Arcana’s key in settings.`,
-        ) + said
+      return t(
+        `${name} тимчасово обмежив запити для вашого ключа. Спробуйте за хвилину або перемкніться на ключ Аркани в налаштуваннях.`,
+        `${name} is temporarily rate-limiting your key. Try again in a minute or switch to Arcana’s key in settings.`,
+      );
+    if (err.kind === 'quota' && err.provider === 'GEMINI' && /free_tier/i.test(err.detail))
+      return t(
+        'Ваш ключ Gemini працює на безкоштовному рівні: його проєкт не має підключеного білінгу. Підключіть білінг до цього проєкту в Google AI Studio або створіть ключ у платному проєкті.',
+        'Your Gemini key is on the free tier: its project has no billing set up. Enable billing for that project in Google AI Studio, or create a key in a paid project.',
       );
     if (err.kind === 'quota')
-      return (
-        t(
-          `${name} відхилив запит через квоту або оплату вашого ключа. Перевірте білінг саме того проєкту, до якого належить ключ, або перемкніться на ключ Аркани в налаштуваннях.`,
-          `${name} refused the request because of your key’s quota or billing. Check billing for the exact project the key belongs to, or switch to Arcana’s key in settings.`,
-        ) + said
+      return t(
+        `${name} відхилив запит через квоту або оплату ключа. Перевірте баланс і білінг у кабінеті ${name} або перемкніться на ключ Аркани в налаштуваннях.`,
+        `${name} refused the request because of the key’s quota or billing. Check the balance and billing in your ${name} account, or switch to Arcana’s key in settings.`,
       );
-    return t(`Обрана модель ${name} недоступна для вашого ключа. Виберіть іншу в налаштуваннях.`, `The chosen ${name} model isn’t available for your key. Pick another one in settings.`) + said;
+    return t(`Обрана модель ${name} недоступна для вашого ключа. Виберіть іншу в налаштуваннях.`, `The chosen ${name} model isn’t available for your key. Pick another one in settings.`);
   }
   if (err instanceof AiBusyError)
     return t(
