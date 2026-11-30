@@ -46,3 +46,24 @@ export type ReadingStreamEvent =
   | { type: 'delta'; text: string }
   | { type: 'done'; reading: ReadingDto }
   | { type: 'error'; message: string };
+
+export type AiProviderId = 'GEMINI' | 'OPENAI' | 'ANTHROPIC';
+
+export interface AuthConfig {
+  registration: 'open' | 'invite';
+  googleClientId: string | null;
+  turnstileSiteKey: string | null;
+}
+
+export interface Usage {
+  used: number;
+  limit: number;
+  ownKey: { provider: AiProviderId; model: string } | null;
+}
+
+export interface KeysState {
+  /** false when the server can't store keys (no encryption secret). */
+  enabled: boolean;
+  active: AiProviderId | null;
+  keys: { provider: AiProviderId; last4: string; model: string; updatedAt: string }[];
+}

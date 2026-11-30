@@ -13,6 +13,12 @@ enum Role {
   ADMIN
 }
 
+enum AiProvider {
+  GEMINI
+  OPENAI
+  ANTHROPIC
+}
+
 enum SpreadType {
   ONE
   THREE
@@ -22,7 +28,8 @@ enum SpreadType {
 model User {
   id           String    @id @default(cuid())
   email        String    @unique
-  passwordHash String
+  passwordHash String? // null for Google-only accounts
+  googleId     String?   @unique
   name         String
   birthDate    DateTime? @db.Date
   birthTime    String?   // "HH:mm", approximate
@@ -30,11 +37,13 @@ model User {
   role         Role      @default(USER)
   onboardedAt  DateTime?
   tokenVersion Int       @default(0) // bump to invalidate refresh tokens
+  aiProvider   AiProvider? // null = the app's shared Gemini key
   createdAt    DateTime  @default(now())
 
+  apiKeys        ApiKey[]
   readings       Reading[]
   invitesCreated Invite[]  @relation("InviteCreator")
-  invitedBy      Invite?   @relation("InviteUsedBy", fields: [invitedById], references: [id])
+  invitedBy      Invite?   @relation("InviteUsedBy", fields: [invitedById], references: [id], onDelete: SetNull)
   invitedById    String?
 }
 
@@ -46,7 +55,7 @@ model Invite {
   expiresAt   DateTime?
   note        String?
   createdAt   DateTime  @default(now())
-  createdBy   User?     @relation("InviteCreator", fields: [createdById], references: [id])
+  createdBy   User?     @relation("InviteCreator", fields: [createdById], references: [id], onDelete: SetNull)
   createdById String?
   usedBy      User[]    @relation("InviteUsedBy")
 }
@@ -59,7 +68,10 @@ model Reading {
   spreadType     SpreadType
   interpretation Json?         // { cards: [{ short }], answer }
   summary        String?
-  status         String        @default("pending") // pending | done | failed
+  status         String        @default("pending") // pending | streaming | done | failed
+  ownKey         Boolean       @default(false) // generated with the user's own API key
+  provider       AiProvider?
+  model          String?
   createdAt      DateTime      @default(now())
   cards          ReadingCard[]
 
@@ -75,4 +87,19 @@ model ReadingCard {
   reversed  Boolean
 
   @@unique([readingId, position])
+}
+
+/// A user's own AI provider key, encrypted at rest (AES-256-GCM, see common/crypto.ts).
+model ApiKey {
+  id        String     @id @default(cuid())
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
+  provider  AiProvider
+  encrypted String
+  last4     String
+  model     String
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  @@unique([userId, provider])
 }

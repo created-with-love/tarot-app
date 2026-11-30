@@ -1,8 +1,11 @@
 import { Global, Injectable, Logger, Module, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { GoogleGenAI, ThinkingLevel, type ThinkingConfig } from '@google/genai';
 import { ANSWER_TAG, getCard, SUMMARY_TAG, type DrawnCard, type SpreadType } from '@tarot/shared';
 import { buildUserPrompt, PromptUser, SYSTEM_PROMPT } from './prompt';
+import { AnthropicAdapter } from './providers/anthropic';
+import { GeminiAdapter } from './providers/gemini';
+import { OpenAiAdapter } from './providers/openai';
+import type { AiErrorKind, AiProviderAdapter, ProviderId } from './providers/types';
 
 export interface InterpretRequest {
   question: string;
@@ -11,105 +14,151 @@ export interface InterpretRequest {
   user: PromptUser;
 }
 
-/** All models failed because the provider is overloaded / rate-limited. */
+/** The user's own provider key (decrypted) and chosen model. */
+export interface OwnKey {
+  provider: ProviderId;
+  apiKey: string;
+  model: string;
+}
+
+/** Filled in by interpret(): which provider/model actually produced the text. */
+export interface ServedBy {
+  provider?: ProviderId;
+  model?: string;
+}
+
+/** Every model was overloaded, rate-limited or silent. */
 export class AiBusyError extends Error {}
 
-/** Temporary overload: worth retrying the same model. */
-const RETRYABLE = new Set([500, 503, 504]);
-/** Quota exhausted for this model (free tier): skip straight to the next model. */
-const QUOTA = 429;
+/** A problem with the user's own key that they have to fix (invalid key, no credit…). */
+export class AiKeyError extends Error {
+  constructor(
+    readonly kind: AiErrorKind,
+    readonly provider: ProviderId,
+  ) {
+    super(`${provider} key error: ${kind}`);
+  }
+}
+
 const BACKOFF_MS = [1000, 2500];
-/** If a model hasn't sent its first chunk by then, give up on it and try the next. */
 const FIRST_CHUNK_TIMEOUT_MS = 20_000;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const short = (e: unknown) => (e instanceof Error ? e.message : String(e)).slice(0, 200);
 
 class FirstChunkTimeout extends Error {}
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const statusOf = (e: unknown) => (e && typeof e === 'object' && 'status' in e ? Number(e.status) : 0);
 
 @Injectable()
 export class AiService implements OnModuleInit {
   private readonly log = new Logger(AiService.name);
-  private readonly client: GoogleGenAI | null;
-  /** Primary model first, then fallbacks tried when it is unavailable. */
-  private models: string[];
-  private readonly explicitFallbacks: boolean;
-  /** Pause before each retry (overridable in tests). */
+  readonly adapters: Record<ProviderId, AiProviderAdapter> = {
+    GEMINI: new GeminiAdapter(),
+    OPENAI: new OpenAiAdapter(),
+    ANTHROPIC: new AnthropicAdapter(),
+  };
+  /** The app's shared Gemini key (free tier). */
+  private readonly appKey: string | undefined;
+  /** Model order for the shared key: primary first, then fallbacks. */
+  private appModels: string[];
+  private readonly explicitModels: boolean;
+  private discovery: Promise<void> | null = null;
+
   backoffMs = BACKOFF_MS;
   firstChunkTimeoutMs = FIRST_CHUNK_TIMEOUT_MS;
 
   constructor(config: ConfigService) {
-    const apiKey = config.get<string>('GEMINI_API_KEY');
-    this.client = apiKey ? new GoogleGenAI({ apiKey }) : null;
-    const primary = config.get<string>('GEMINI_MODEL') || 'gemini-3.8-flash';
-    const fromEnv = config.get<string>('GEMINI_FALLBACK_MODELS')?.trim();
-    this.explicitFallbacks = !!fromEnv;
-    const fallbacks = (fromEnv ?? '')
+    this.appKey = config.get<string>('GEMINI_API_KEY') || undefined;
+    const primary = config.get<string>('GEMINI_MODEL')?.trim();
+    const fallbacks = (config.get<string>('GEMINI_FALLBACK_MODELS') ?? '')
       .split(',')
       .map((m) => m.trim())
       .filter((m) => m && m !== primary);
-    this.models = [primary, ...fallbacks];
-    if (!this.client) this.log.warn('GEMINI_API_KEY not set — using offline mock interpretations');
+    this.appModels = primary ? [primary, ...fallbacks] : fallbacks;
+    this.explicitModels = !!primary && fallbacks.length > 0;
+    if (!this.appKey) this.log.warn('GEMINI_API_KEY not set — using offline mock interpretations');
   }
 
-  /**
-   * Without GEMINI_FALLBACK_MODELS, ask Google which models this API key can use
-   * and pick the newest text "flash" models as fallbacks. Runs in the background.
-   */
+  get hasAppKey() {
+    return !!this.appKey;
+  }
+
   onModuleInit() {
-    if (this.client && !this.explicitFallbacks) void this.discoverFallbacks();
-  }
-
-  async discoverFallbacks(limit = 3) {
-    try {
-      const names: string[] = [];
-      for await (const m of await this.client!.models.list()) {
-        const name = m.name?.replace(/^models\//, '') ?? '';
-        if (!name.startsWith('gemini-') || !name.includes('flash')) continue;
-        if (!m.supportedActions?.includes('generateContent')) continue;
-        if (/image|tts|audio|live|native|embedding|thinking-exp/.test(name)) continue;
-        names.push(name);
-      }
-      const version = (n: string) => Number(/gemini-(\d+(?:\.\d+)?)/.exec(n)?.[1] ?? 0);
-      const primary = this.models[0];
-      const picked = names
-        .filter((n) => n !== primary)
-        // newest version first; stable before preview; full flash before lite
-        .sort(
-          (a, b) =>
-            version(b) - version(a) ||
-            Number(a.includes('preview')) - Number(b.includes('preview')) ||
-            Number(a.includes('lite')) - Number(b.includes('lite')) ||
-            a.localeCompare(b),
-        )
-        .slice(0, limit);
-      this.models = [primary, ...picked];
-      this.log.log(`Gemini flash models for this key: ${names.join(', ') || 'none'}`);
-      this.log.log(`Gemini model order: ${this.models.join(' → ')}`);
-    } catch (e) {
-      this.log.warn(`Could not list Gemini models: ${e instanceof Error ? e.message.slice(0, 200) : e}`);
-    }
+    if (this.appKey && !this.explicitModels) void this.discoverAppModels();
   }
 
   /**
-   * Yields text chunks of the interpretation as they arrive.
-   * Before the first chunk, transient errors (overload, rate limit) are retried
-   * with backoff, then the next fallback model is tried.
+   * Fill in the shared key's model order from the models it can use.
+   * Flash-Lite comes first: on the free tier it allows far more requests per day
+   * than Flash (≈500 vs ≈20), which is what a public site needs.
    */
-  async *interpret(req: InterpretRequest): AsyncGenerator<string> {
-    if (!this.client) {
+  discoverAppModels(limit = 4) {
+    this.discovery ??= (async () => {
+      try {
+        const gemini = this.adapters.GEMINI as GeminiAdapter;
+        const names = await gemini.listModels(this.appKey!, true);
+        const primary = this.appModels[0];
+        const rest = names.filter((n) => n !== primary);
+        this.appModels = [...(primary ? [primary] : []), ...rest].slice(0, limit + (primary ? 1 : 0));
+        this.log.log(`Gemini flash models for this key: ${names.join(', ') || 'none'}`);
+        this.log.log(`Gemini model order: ${this.appModels.join(' → ')}`);
+      } catch (e) {
+        this.discovery = null; // try again on the next request
+        this.log.warn(`Could not list Gemini models: ${short(e)}`);
+      }
+    })();
+    return this.discovery;
+  }
+
+  /** Lists a key's models — used to validate a key before saving it. */
+  listModels(provider: ProviderId, apiKey: string) {
+    return this.adapters[provider].listModels(apiKey);
+  }
+
+  classify(provider: ProviderId, err: unknown) {
+    return this.adapters[provider].classify(err);
+  }
+
+  /** Yields text chunks of the interpretation as they arrive. */
+  async *interpret(req: InterpretRequest, own?: OwnKey, served: ServedBy = {}): AsyncGenerator<string> {
+    const prompt = buildUserPrompt(req.question, req.spreadType, req.cards, req.user);
+
+    if (own) {
+      yield* this.run(this.adapters[own.provider], own.apiKey, [own.model], prompt, served, true);
+      return;
+    }
+    if (!this.appKey) {
+      served.provider = 'GEMINI';
+      served.model = 'mock';
       yield* this.mock(req);
       return;
     }
-    const contents = buildUserPrompt(req.question, req.spreadType, req.cards, req.user);
+    // Wait for discovery even if it was started at boot and is still running.
+    if (!this.explicitModels) await (this.discovery ?? this.discoverAppModels());
+    if (!this.appModels.length) throw new Error('No Gemini models available for the app key');
+    yield* this.run(this.adapters.GEMINI, this.appKey, this.appModels, prompt, served, false);
+  }
+
+  /**
+   * Tries models in order. Before the first chunk reaches the client:
+   * - 5xx/overload → retry the same model with backoff;
+   * - 429/quota, 404, or no first chunk in time → next model;
+   * - 400 on Gemini → retry once without the thinking config.
+   * For the user's own key, auth/quota/model problems are reported as AiKeyError.
+   */
+  private async *run(
+    adapter: AiProviderAdapter,
+    apiKey: string,
+    models: string[],
+    prompt: string,
+    served: ServedBy,
+    ownKey: boolean,
+  ): AsyncGenerator<string> {
     let lastError: unknown;
     let busy = false;
 
-    for (const model of this.models) {
+    for (const model of models) {
       let withThinking = true;
       for (let attempt = 0; attempt <= this.backoffMs.length; attempt++) {
         let started = false;
-        // Abort only while waiting for the first chunk; a long answer that is
-        // already streaming must not be cut off.
         const abort = new AbortController();
         let timedOut = false;
         const timer = setTimeout(() => {
@@ -117,78 +166,55 @@ export class AiService implements OnModuleInit {
           abort.abort();
         }, this.firstChunkTimeoutMs);
         try {
-          const stream = await this.client.models.generateContentStream({
-            model,
-            contents,
-            config: {
-              systemInstruction: SYSTEM_PROMPT,
-              temperature: 0.9,
-              maxOutputTokens: 6144,
-              abortSignal: abort.signal,
-              // Low "thinking" keeps the first token fast and saves free-tier quota.
-              ...(withThinking && { thinkingConfig: this.thinkingConfig(model) }),
-            },
-          });
-          let finish: string | undefined;
-          for await (const chunk of stream) {
+          const args = { apiKey, model, system: SYSTEM_PROMPT, prompt, signal: abort.signal };
+          const stream =
+            adapter instanceof GeminiAdapter ? adapter.stream(args, withThinking) : adapter.stream(args);
+          for await (const text of stream) {
             if (timedOut) throw new FirstChunkTimeout();
-            if (chunk.text) {
-              if (!started) clearTimeout(timer);
+            if (!started) {
+              clearTimeout(timer);
               started = true;
-              yield chunk.text;
+              served.provider = adapter.id;
+              served.model = model;
             }
-            finish = chunk.candidates?.[0]?.finishReason ?? finish;
+            yield text;
           }
-          if (finish && finish !== 'STOP') this.log.warn(`Gemini finished with ${finish} (model ${model})`);
-          if (model !== this.models[0]) this.log.warn(`Served by fallback model ${model}`);
+          if (!started) throw new Error(`${model} returned an empty response`);
+          if (model !== models[0]) this.log.warn(`Served by fallback model ${model}`);
           return;
         } catch (e) {
           clearTimeout(timer);
-          if (started) throw e; // text already sent to the client — can't restart cleanly
+          if (started) throw e; // text already reached the client — can't restart cleanly
           lastError = e;
           if (timedOut || e instanceof FirstChunkTimeout) {
             busy = true;
-            this.log.warn(`${model}: no response in ${this.firstChunkTimeoutMs / 1000}s, trying next model`);
+            this.log.warn(`${model}: no response in ${this.firstChunkTimeoutMs / 1000}s, moving on`);
             break;
           }
-          const status = statusOf(e);
-          if (status === QUOTA) {
-            busy = true;
-            this.log.warn(`${model}: quota exhausted (429), trying next model`);
-            break;
+          const kind = adapter.classify(e);
+          if (ownKey && (kind === 'auth' || kind === 'quota' || kind === 'notfound')) {
+            throw new AiKeyError(kind, adapter.id);
           }
-          const msg = e instanceof Error ? e.message.slice(0, 200) : String(e);
-          if (status === 400 && withThinking) {
-            // Some models reject the thinking config — retry once without it.
-            this.log.warn(`${model}: 400, retrying without thinkingConfig (${msg})`);
+          if (kind === 'bad' && adapter instanceof GeminiAdapter && withThinking) {
+            this.log.warn(`${model}: 400, retrying without thinkingConfig (${short(e)})`);
             withThinking = false;
             attempt--;
             continue;
           }
-          if (RETRYABLE.has(status) && attempt < this.backoffMs.length) {
+          if (kind === 'busy' && attempt < this.backoffMs.length) {
             busy = true;
-            this.log.warn(`${model}: ${status}, retry ${attempt + 1}/${this.backoffMs.length}`);
+            this.log.warn(`${model}: busy, retry ${attempt + 1}/${this.backoffMs.length}`);
             await sleep(this.backoffMs[attempt]);
             continue;
           }
-          if (RETRYABLE.has(status)) busy = true;
-          this.log.warn(`${model} failed with ${status || 'error'}: ${msg}`);
-          break; // 404 / exhausted retries → next model
+          if (kind === 'busy' || kind === 'quota') busy = true;
+          this.log.warn(`${model} failed (${kind}): ${short(e)}`);
+          break; // next model
         }
       }
     }
-    if (busy) throw new AiBusyError('All Gemini models are busy');
+    if (busy) throw new AiBusyError('All models are busy');
     throw lastError instanceof Error ? lastError : new Error(String(lastError));
-  }
-
-  /**
-   * Gemini 2.x takes a token budget; Gemini 3+ takes a thinking level instead.
-   * LOW, not MINIMAL: gemini-3.8-flash rejects MINIMAL with a 400.
-   */
-  private thinkingConfig(model: string): ThinkingConfig {
-    return /^gemini-2\./.test(model)
-      ? { thinkingBudget: 0 }
-      : { thinkingLevel: ThinkingLevel.LOW };
   }
 
   /** Offline fallback so the app is fully usable in development without a key. */

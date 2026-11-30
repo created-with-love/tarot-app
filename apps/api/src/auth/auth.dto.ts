@@ -1,4 +1,4 @@
-import { IsEmail, IsString, MaxLength, MinLength } from 'class-validator';
+import { IsEmail, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 
 export class LoginDto {
   @IsEmail()
@@ -10,9 +10,16 @@ export class LoginDto {
 }
 
 export class RegisterDto {
+  @IsOptional()
   @IsString()
-  @MinLength(8)
-  inviteToken!: string;
+  @MaxLength(100)
+  inviteToken?: string;
+
+  /** Cloudflare Turnstile token (required when Turnstile is configured). */
+  @IsOptional()
+  @IsString()
+  @MaxLength(4096)
+  captcha?: string;
 
   @IsString()
   @MinLength(1)
@@ -26,4 +33,16 @@ export class RegisterDto {
   @MinLength(8, { message: 'Пароль має містити щонайменше 8 символів' })
   @MaxLength(128)
   password!: string;
+}
+
+export class GoogleLoginDto {
+  @IsString()
+  @MinLength(20)
+  @MaxLength(8192)
+  credential!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  inviteToken?: string;
 }

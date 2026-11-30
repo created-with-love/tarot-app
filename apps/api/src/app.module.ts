@@ -6,6 +6,7 @@ import { AiModule } from './ai/ai.service';
 import { AuthModule } from './auth/auth.module';
 import { Public } from './common/decorators';
 import { InvitesModule } from './invites/invites.module';
+import { KeysModule } from './keys/keys.module';
 import { PrismaModule, PrismaService } from './prisma/prisma.service';
 import { ReadingsModule } from './readings/readings.controller';
 import { UsersModule } from './users/users.module';
@@ -14,10 +15,21 @@ import { UsersModule } from './users/users.module';
 class HealthController {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** Pinged by the keep-alive cron so the free Render instance stays awake. */
+  /**
+   * Pinged every 10 min by the keep-alive cron so the free Render instance stays
+   * awake. Deliberately does NOT touch the database: otherwise Neon's compute
+   * would never scale to zero and would burn through the free CU-hours.
+   */
   @Public()
   @Get()
-  async health() {
+  health() {
+    return { ok: true };
+  }
+
+  /** Manual check that the database is reachable. Don't put this on a cron. */
+  @Public()
+  @Get('db')
+  async db() {
     await this.prisma.$queryRaw`SELECT 1`;
     return { ok: true };
   }
@@ -32,6 +44,7 @@ class HealthController {
     AuthModule,
     InvitesModule,
     UsersModule,
+    KeysModule,
     ReadingsModule,
   ],
   controllers: [HealthController],

@@ -1,9 +1,28 @@
-import { Body, Controller, Get, Injectable, Module, NotFoundException, Patch } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Injectable,
+  Module,
+  NotFoundException,
+  Patch,
+  Res,
+} from '@nestjs/common';
+import type { Response } from 'express';
+import { clearAuthCookies } from '../auth/cookies';
 import { zodiacSign, type PublicUser } from '@tarot/shared';
 import { IsBoolean, IsISO8601, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
 import { AuthUser, CurrentUser } from '../common/decorators';
 import type { User } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+
+class DeleteMeDto {
+  /** The user types their email to confirm. */
+  @IsString() confirmEmail!: string;
+}
 
 class UpdateMeDto {
   @IsOptional() @IsString() @MinLength(1) @MaxLength(60) name?: string;
@@ -36,6 +55,15 @@ export class UsersService {
     return u;
   }
 
+  /** Deletes the account with its readings and keys (cascade). */
+  async remove(id: string, confirmEmail: string) {
+    const u = await this.get(id);
+    if (u.email !== confirmEmail.trim().toLowerCase()) {
+      throw new BadRequestException('Email не збігається. Введіть email свого акаунта');
+    }
+    await this.prisma.user.delete({ where: { id } });
+  }
+
   async update(id: string, dto: UpdateMeDto) {
     const birthDate = dto.birthDate === undefined ? undefined : dto.birthDate;
     const u = await this.prisma.user.update({
@@ -66,6 +94,13 @@ export class UsersController {
   @Patch('me')
   async updateMe(@CurrentUser() user: AuthUser, @Body() dto: UpdateMeDto) {
     return toPublicUser(await this.users.update(user.id, dto));
+  }
+
+  @Delete('me')
+  @HttpCode(204)
+  async deleteMe(@CurrentUser() user: AuthUser, @Body() dto: DeleteMeDto, @Res({ passthrough: true }) res: Response) {
+    await this.users.remove(user.id, dto.confirmEmail);
+    clearAuthCookies(res);
   }
 }
 

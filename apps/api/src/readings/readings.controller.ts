@@ -15,6 +15,7 @@ import { SPREAD_TYPES, type SpreadType } from '@tarot/shared';
 import { IsIn, IsString, MaxLength, MinLength } from 'class-validator';
 import { Observable } from 'rxjs';
 import { AuthUser, CurrentUser } from '../common/decorators';
+import { KeysModule } from '../keys/keys.module';
 import { ReadingsService } from './readings.service';
 
 class CreateReadingDto {
@@ -34,6 +35,12 @@ export class ReadingsController {
   @Post()
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateReadingDto) {
     return this.readings.create(user.id, dto.question, dto.spreadType);
+  }
+
+  /** Must be declared before ':id'. */
+  @Get('usage')
+  usage(@CurrentUser() user: AuthUser) {
+    return this.readings.usage(user.id);
   }
 
   @Get()
@@ -65,5 +72,5 @@ export class ReadingsController {
   }
 }
 
-@Module({ controllers: [ReadingsController], providers: [ReadingsService] })
+@Module({ imports: [KeysModule], controllers: [ReadingsController], providers: [ReadingsService] })
 export class ReadingsModule {}

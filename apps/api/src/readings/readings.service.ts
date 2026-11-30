@@ -9,12 +9,27 @@ import {
   type ReadingStreamEvent,
   type SpreadType,
 } from '@tarot/shared';
-import { AiBusyError, AiService } from '../ai/ai.service';
+import { AiBusyError, AiKeyError, AiService, type ServedBy } from '../ai/ai.service';
+import { KeysService } from '../keys/keys.module';
 import type { Reading, ReadingCard } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { drawCards } from './draw';
 
 const STALE_STREAM_MS = 2 * 60_000;
+
+const PROVIDER_NAMES = { GEMINI: 'Gemini', OPENAI: 'OpenAI', ANTHROPIC: 'Claude' } as const;
+
+/** What the user sees when interpretation fails. */
+function userMessage(err: unknown): string {
+  if (err instanceof AiKeyError) {
+    const name = PROVIDER_NAMES[err.provider];
+    if (err.kind === 'auth') return `Ваш ключ ${name} недійсний або відкликаний. Оновіть його в налаштуваннях.`;
+    if (err.kind === 'quota') return `На вашому ключі ${name} вичерпано ліміт або кредит. Перевірте баланс у кабінеті ${name} або перемкніться на безкоштовний ключ Аркани в налаштуваннях.`;
+    return `Обрана модель ${name} недоступна для вашого ключа. Виберіть іншу в налаштуваннях.`;
+  }
+  if (err instanceof AiBusyError) return 'Карти зараз перевантажені — забагато питань до Всесвіту одночасно. Спробуйте за хвилину.';
+  return 'Туман згустився — не вдалося отримати тлумачення. Спробуйте ще раз.';
+}
 
 function toDto(r: Reading & { cards: ReadingCard[] }): ReadingDto {
   return {
@@ -34,29 +49,54 @@ function toDto(r: Reading & { cards: ReadingCard[] }): ReadingDto {
 @Injectable()
 export class ReadingsService {
   private readonly log = new Logger(ReadingsService.name);
-  private readonly dailyLimit: number;
+  /** Readings per 24h on the shared (free) key. */
+  private readonly guestLimit: number;
+  /** Readings per 24h with the user's own key — a guard against abuse of our server. */
+  private readonly ownKeyLimit: number;
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly ai: AiService,
+    private readonly keys: KeysService,
     config: ConfigService,
   ) {
-    this.dailyLimit = Number(config.get('DAILY_READING_LIMIT') ?? 10);
+    this.guestLimit = Number(config.get('DAILY_READING_LIMIT') ?? 3);
+    this.ownKeyLimit = Number(config.get('OWN_KEY_DAILY_LIMIT') ?? 100);
+  }
+
+  /** How many readings the user has left in the last 24 hours. */
+  async usage(userId: string) {
+    const own = await this.keys.ownKeyFor(userId);
+    const since = new Date(Date.now() - 24 * 3600_000);
+    const used = await this.prisma.reading.count({ where: { userId, ownKey: !!own, createdAt: { gte: since } } });
+    return {
+      used,
+      limit: own ? this.ownKeyLimit : this.guestLimit,
+      ownKey: own ? { provider: own.provider, model: own.model } : null,
+    };
   }
 
   async create(userId: string, question: string, spreadType: SpreadType): Promise<ReadingDto> {
-    const since = new Date(Date.now() - 24 * 3600_000);
-    const used = await this.prisma.reading.count({ where: { userId, createdAt: { gte: since } } });
-    if (used >= this.dailyLimit) {
+    const { used, limit, ownKey } = await this.usage(userId);
+    if (used >= limit) {
       throw new HttpException(
-        'Карти втомилися. Поверніться трохи згодом — ліміт гадань на добу вичерпано.',
+        ownKey
+          ? 'Ліміт гадань на добу вичерпано. Поверніться трохи згодом.'
+          : `Безкоштовні гадання на сьогодні закінчились (${limit} на добу). Поверніться згодом або підключіть власний ключ AI в налаштуваннях — тоді ліміту майже немає.`,
         HttpStatus.TOO_MANY_REQUESTS,
       );
     }
 
     const cards = drawCards(SPREADS[spreadType].positions.length);
     const reading = await this.prisma.reading.create({
-      data: { userId, question: question.trim(), spreadType, cards: { create: cards } },
+      data: {
+        userId,
+        question: question.trim(),
+        spreadType,
+        ownKey: !!ownKey,
+        provider: ownKey?.provider ?? null,
+        cards: { create: cards },
+      },
       include: { cards: true },
     });
     return toDto(reading);
@@ -111,14 +151,15 @@ export class ReadingsService {
     if (!count) return this.waitForOther(userId, id, emit);
 
     let raw = '';
+    const served: ServedBy = {};
     try {
       const dto = toDto(reading);
-      for await (const text of this.ai.interpret({
-        question: reading.question,
-        spreadType: reading.spreadType,
-        cards: dto.cards,
-        user: reading.user,
-      })) {
+      const own = reading.ownKey ? await this.keys.ownKeyFor(userId) : null;
+      for await (const text of this.ai.interpret(
+        { question: reading.question, spreadType: reading.spreadType, cards: dto.cards, user: reading.user },
+        own ?? undefined,
+        served,
+      )) {
         raw += text;
         emit({ type: 'delta', text });
       }
@@ -131,6 +172,8 @@ export class ReadingsService {
         where: { id },
         data: {
           status: 'done',
+          provider: served.provider ?? null,
+          model: served.model ?? null,
           summary: parsed.summary || reading.question.slice(0, 60),
           interpretation: { cards: parsed.cards, answer: parsed.answer },
         },
@@ -141,13 +184,7 @@ export class ReadingsService {
       const msg = err instanceof Error ? err.message : String(err);
       this.log.error(`Interpretation failed for ${id}: ${msg}`, err instanceof Error ? err.stack : undefined);
       await this.prisma.reading.update({ where: { id }, data: { status: 'failed' } });
-      emit({
-        type: 'error',
-        message:
-          err instanceof AiBusyError
-            ? 'Карти зараз перевантажені — забагато питань до Всесвіту одночасно. Спробуйте за хвилину.'
-            : 'Туман згустився — не вдалося отримати тлумачення. Спробуйте ще раз.',
-      });
+      emit({ type: 'error', message: userMessage(err) });
     }
   }
 
