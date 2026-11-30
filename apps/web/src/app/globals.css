@@ -1,6 +1,8 @@
 @import "tailwindcss";
 
 :root {
+  --font-forum: 'Forum';
+  --font-cormorant: 'Cormorant Garamond';
   --bg: #0a0714;
   --bg-2: #120c22;
   --surface: rgb(255 255 255 / 0.035);

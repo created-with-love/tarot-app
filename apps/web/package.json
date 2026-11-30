@@ -9,6 +9,8 @@
     "lint": "eslint"
   },
   "dependencies": {
+    "@fontsource/cormorant-garamond": "^5.3.0",
+    "@fontsource/forum": "^5.3.0",
     "@tarot/shared": "workspace:*",
     "clsx": "^2.1.1",
     "lucide-react": "^1.84.0",
@@ -28,5 +30,8 @@
     "sharp": "^0.35.6",
     "tailwindcss": "^4",
     "typescript": "^5"
+  },
+  "engines": {
+    "node": "22.x"
   }
 }
