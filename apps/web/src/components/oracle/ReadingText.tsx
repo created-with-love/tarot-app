@@ -66,7 +66,20 @@ export function ReadingText({ spreadType, cards, shorts, answer, streaming, erro
                 <span className="font-display text-lg text-gold-bright">{card.name}</span>
                 {c.reversed && <span className="text-sm italic text-muted">перевернута</span>}
               </div>
-              {text ? <Paragraphs text={text} /> : streaming ? <Pending /> : null}
+              {text ? (
+                <Paragraphs text={text} />
+              ) : (
+                // The cards are known before the AI answers: show their classic
+                // meanings right away instead of a loading skeleton.
+                <div>
+                  <p className="italic text-text/70">{c.reversed ? card.reversed : card.upright}</p>
+                  {streaming && (
+                    <p className="mt-1 text-sm text-gold-dim" style={{ animation: 'glow-pulse 2.4s ease-in-out infinite' }}>
+                      ✦ карти шепочуть детальніше…
+                    </p>
+                  )}
+                </div>
+              )}
             </motion.div>
           );
         })}
@@ -78,7 +91,14 @@ export function ReadingText({ spreadType, cards, shorts, answer, streaming, erro
             <span className="gold-text">Відповідь карт</span>
           </div>
           <div className="text-[1.15rem] leading-relaxed text-text/95">
-            {answer ? <Paragraphs text={answer} /> : <Pending />}
+            {answer ? (
+              <Paragraphs text={answer} />
+            ) : (
+              <>
+                <p className="mb-3 text-center italic text-muted">Карти промовляють… це може зайняти до пів хвилини</p>
+                <Pending />
+              </>
+            )}
           </div>
         </section>
       )}

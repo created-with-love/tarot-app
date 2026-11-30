@@ -1,4 +1,4 @@
-import { Global, Injectable, Logger, Module } from '@nestjs/common';
+import { Global, Injectable, Logger, Module, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { GoogleGenAI, ThinkingLevel, type ThinkingConfig } from '@google/genai';
 import { ANSWER_TAG, getCard, SUMMARY_TAG, type DrawnCard, type SpreadType } from '@tarot/shared';
@@ -20,11 +20,12 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const statusOf = (e: unknown) => (e && typeof e === 'object' && 'status' in e ? Number(e.status) : 0);
 
 @Injectable()
-export class AiService {
+export class AiService implements OnModuleInit {
   private readonly log = new Logger(AiService.name);
   private readonly client: GoogleGenAI | null;
   /** Primary model first, then fallbacks tried when it is unavailable. */
-  private readonly models: string[];
+  private models: string[];
+  private readonly explicitFallbacks: boolean;
   /** Pause before each retry (overridable in tests). */
   backoffMs = BACKOFF_MS;
 
@@ -32,12 +33,53 @@ export class AiService {
     const apiKey = config.get<string>('GEMINI_API_KEY');
     this.client = apiKey ? new GoogleGenAI({ apiKey }) : null;
     const primary = config.get<string>('GEMINI_MODEL') || 'gemini-3.8-flash';
-    const fallbacks = (config.get<string>('GEMINI_FALLBACK_MODELS') ?? 'gemini-flash-latest,gemini-flash-lite-latest')
+    const fromEnv = config.get<string>('GEMINI_FALLBACK_MODELS')?.trim();
+    this.explicitFallbacks = !!fromEnv;
+    const fallbacks = (fromEnv ?? '')
       .split(',')
       .map((m) => m.trim())
       .filter((m) => m && m !== primary);
     this.models = [primary, ...fallbacks];
     if (!this.client) this.log.warn('GEMINI_API_KEY not set — using offline mock interpretations');
+  }
+
+  /**
+   * Without GEMINI_FALLBACK_MODELS, ask Google which models this API key can use
+   * and pick the newest text "flash" models as fallbacks. Runs in the background.
+   */
+  onModuleInit() {
+    if (this.client && !this.explicitFallbacks) void this.discoverFallbacks();
+  }
+
+  async discoverFallbacks(limit = 3) {
+    try {
+      const names: string[] = [];
+      for await (const m of await this.client!.models.list()) {
+        const name = m.name?.replace(/^models\//, '') ?? '';
+        if (!name.startsWith('gemini-') || !name.includes('flash')) continue;
+        if (!m.supportedActions?.includes('generateContent')) continue;
+        if (/image|tts|audio|live|native|embedding|thinking-exp/.test(name)) continue;
+        names.push(name);
+      }
+      const version = (n: string) => Number(/gemini-(\d+(?:\.\d+)?)/.exec(n)?.[1] ?? 0);
+      const primary = this.models[0];
+      const picked = names
+        .filter((n) => n !== primary)
+        // newest version first; stable before preview; full flash before lite
+        .sort(
+          (a, b) =>
+            version(b) - version(a) ||
+            Number(a.includes('preview')) - Number(b.includes('preview')) ||
+            Number(a.includes('lite')) - Number(b.includes('lite')) ||
+            a.localeCompare(b),
+        )
+        .slice(0, limit);
+      this.models = [primary, ...picked];
+      this.log.log(`Gemini flash models for this key: ${names.join(', ') || 'none'}`);
+      this.log.log(`Gemini model order: ${this.models.join(' → ')}`);
+    } catch (e) {
+      this.log.warn(`Could not list Gemini models: ${e instanceof Error ? e.message.slice(0, 200) : e}`);
+    }
   }
 
   /**

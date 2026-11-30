@@ -220,7 +220,7 @@ QuestionInput ─ask()─► Oracle: phase=shuffling
 | `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET` | Секрети для підпису токенів. |
 | `GEMINI_API_KEY` | Ключ Gemini; без нього працює мок. |
 | `GEMINI_MODEL` | Модель Gemini (за замовчуванням `gemini-3.8-flash`). |
-| `GEMINI_FALLBACK_MODELS` | Запасні моделі через кому. Їх пробують по черзі, якщо основна перевантажена або недоступна. |
+| `GEMINI_FALLBACK_MODELS` | Необов'язково. Запасні моделі через кому. Якщо порожньо, сервер при старті сам бере до трьох найновіших «flash»-моделей, доступних ключу (див. лог `Gemini model order`). |
 | `DAILY_READING_LIMIT` | Скільки гадань можна зробити за добу. |
 | `PORT` | Порт API. |
 | `APP_URL` | Для скрипта інвайтів. |

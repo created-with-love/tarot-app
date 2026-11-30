@@ -68,6 +68,33 @@ describe('AiService retries', () => {
     expect(calls.map((c) => c.thinking)).toEqual([true, false]);
   });
 
+  it('discovers fallback models from the API when none are configured', async () => {
+    const { svc, calls } = makeService((m) => (m === 'primary' ? apiError(503) : chunks('d')), {
+      GEMINI_FALLBACK_MODELS: '',
+    });
+    const listed = [
+      { name: 'models/gemini-2.0-flash', supportedActions: ['generateContent'] },
+      { name: 'models/gemini-3.8-flash-lite', supportedActions: ['generateContent'] },
+      { name: 'models/gemini-3.8-flash-image', supportedActions: ['generateContent'] },
+      { name: 'models/gemini-3.5-flash', supportedActions: ['generateContent'] },
+      { name: 'models/gemini-3.9-flash-preview', supportedActions: ['generateContent'] },
+      { name: 'models/text-embedding-004', supportedActions: ['embedContent'] },
+    ];
+    (svc as unknown as { client: { models: { list: unknown } } }).client.models.list = async () =>
+      (async function* () {
+        yield* listed;
+      })();
+    await svc.discoverFallbacks(3);
+    expect(await collect(svc.interpret(req))).toBe('d');
+    expect((svc as unknown as { models: string[] }).models).toEqual([
+      'primary',
+      'gemini-3.9-flash-preview',
+      'gemini-3.8-flash-lite',
+      'gemini-3.5-flash',
+    ]);
+    expect(calls.at(-1)!.model).toBe('gemini-3.9-flash-preview');
+  });
+
   it('does not retry after text has started streaming', async () => {
     async function* broken() {
       yield { text: 'part', candidates: [] };
