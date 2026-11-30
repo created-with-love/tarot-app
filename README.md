@@ -37,6 +37,7 @@ It is a personal project I built end-to-end: product, UI/UX, frontend, backend, 
 - **Voice input:** speech-to-text in Ukrainian through the Web Speech API. The control is hidden where the browser doesn't support it.
 - **Accounts:** open sign-up with email/password or **Sign in with Google**, bot protection with Cloudflare Turnstile, an optional invite-only mode, and an onboarding flow (how to ask good questions, optional birth date → zodiac sign for a more personal tone).
 - **Bring your own model:** use the free shared key (Gemini Flash-Lite, 3 readings/day) or connect your own **Google Gemini, OpenAI or Anthropic Claude** key. The key is validated against the provider, you pick a model from the ones it can access, and it is stored encrypted. You can delete it at any time.
+- **Share a reading:** one click creates a public link (`/s/<id>`) with a server-rendered page and a generated Open Graph image, so it previews nicely in messengers. The owner's name is never shown, and the link can be revoked at any time.
 - **Privacy & control:** privacy policy and terms pages, account deletion with all data, sign-out on every device, no trackers or analytics.
 
 | Desktop | Mobile |
@@ -77,7 +78,7 @@ The full request flow, module map, data model and env reference are in [ARCHITEC
 - **No duplicate generation across tabs.** A conditional `updateMany` atomically claims a reading, and a second tab waits for the in-flight result instead of generating a second answer.
 
 ### Provider-agnostic, failure-aware AI layer
-- **Adapters for Gemini, OpenAI and Anthropic** behind one interface: `stream`, `listModels`, `classify`. Every SDK error is mapped to a small taxonomy (`auth`, `quota`, `busy`, `notfound`, `bad`), so the retry policy is written once.
+- **Adapters for Gemini, OpenAI and Anthropic** behind one interface: `stream`, `listModels`, `classify`. Every SDK error is mapped to a small taxonomy (`auth`, `quota`, `ratelimit`, `busy`, `notfound`, `bad`), so the retry policy is written once.
 - **Before the first byte reaches the client:**
   - overload (`5xx`) is retried with backoff;
   - an exhausted quota (`429`) or a missing model (`404`) moves straight to the next model;
@@ -85,7 +86,7 @@ The full request flow, module map, data model and env reference are in [ARCHITEC
 
   After the first byte, nothing is retried, so the user never sees duplicated text.
 - **Model discovery instead of hard-coded names.** The server lists the models the key can actually use and ranks them: on the shared key it prefers **Flash-Lite**, whose free daily quota is roughly 25× that of Flash. This came straight from production logs: the original model was retired for new API users, then hit `503 high demand` and `429` quota errors.
-- **Problems with a user's own key surface as actionable messages** ("your OpenAI key has no credit — check billing or switch back to the free key") and are never retried.
+- **Problems with a user's own key surface as actionable messages** with the provider's own reason attached (keys redacted). A per-minute rate limit waits out `Retry-After` and retries; exhausted credit (OpenAI `insufficient_quota`, Gemini `limit: 0`, Claude low balance) is reported at once.
 
 ### Security
 - **Cookies and tokens:**
