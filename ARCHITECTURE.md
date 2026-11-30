@@ -246,7 +246,8 @@ QuestionInput ─ask()─► Oracle: phase=shuffling
 | `KEY_ENCRYPTION_SECRET` | Шифрує власні ключі користувачів. Не змінювати після запуску. |
 | `REGISTRATION_MODE` | `open` або `invite`. |
 | `GOOGLE_CLIENT_ID` | Client ID для «Увійти через Google». |
-| `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Cloudflare Turnstile для реєстрації. |
+| `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Cloudflare Turnstile для реєстрації та входу. |
+| `SENTRY_DSN` | Необов'язково: звіти про збої в Sentry (без тіл запитів, cookie і заголовків). |
 | `PORT` | Порт API. |
 | `APP_URL` | Для скрипта інвайтів. |
 
@@ -256,6 +257,7 @@ QuestionInput ─ask()─► Oracle: phase=shuffling
 |---|---|
 | `API_URL` | Куди Next проксує `/api`. |
 | `NEXT_PUBLIC_CONTACT_EMAIL` | Контакт на сторінках «Конфіденційність» і «Умови». |
+| `NEXT_PUBLIC_SENTRY_DSN` | Необов'язково: звіти про збої в браузері. |
 
 ## 7. Деплой (коротко)
 

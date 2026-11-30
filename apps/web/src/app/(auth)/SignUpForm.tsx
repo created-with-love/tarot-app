@@ -11,6 +11,8 @@ import { Field } from './AuthFrame';
 export function SignUpForm({ config, inviteToken }: { config: AuthConfig; inviteToken?: string }) {
   const [form, setForm] = useState({ name: '', email: '', password: '' });
   const [captcha, setCaptcha] = useState<string | null>(null);
+  // Turnstile tokens are single-use: remount the widget after every failed attempt.
+  const [captchaKey, setCaptchaKey] = useState(0);
   const [agree, setAgree] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -34,6 +36,8 @@ export function SignUpForm({ config, inviteToken }: { config: AuthConfig; invite
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Не вдалося зареєструватися');
       setBusy(false);
+      setCaptcha(null);
+      setCaptchaKey((k) => k + 1);
     }
   };
 
@@ -69,7 +73,7 @@ export function SignUpForm({ config, inviteToken }: { config: AuthConfig; invite
             <a href="/privacy" target="_blank" className="underline hover:text-gold">політикою конфіденційності</a>
           </span>
         </label>
-        {needCaptcha && <Turnstile siteKey={config.turnstileSiteKey!} onToken={setCaptcha} />}
+        {needCaptcha && <Turnstile key={captchaKey} siteKey={config.turnstileSiteKey!} onToken={setCaptcha} />}
         {error && <p className="text-center text-danger">{error}</p>}
         <button type="submit" className="btn-gold w-full" disabled={busy}>
           {busy ? 'Відкриваю двері…' : 'Створити акаунт'}

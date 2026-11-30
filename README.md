@@ -99,7 +99,14 @@ The full request flow, module map, data model and env reference are in [ARCHITEC
   - the API exposes only the last 4 characters and never logs keys.
 - **Passwords:** argon2id, tuned to OWASP's minimum (19 MiB). The library default of 64 MiB could exhaust a 512 MB free instance under a burst of sign-ins.
 - **Google sign-in:** the server verifies the ID token's audience and links accounts only by a *verified* email.
-- **Rate limits and roles:** per-route rate limits (stricter on sign-up and login), daily reading quotas, and Turnstile on sign-up. Admin routes check the role in the database, not in a possibly stale token.
+- **Rate limits and roles:** per-route rate limits (stricter on sign-up and login), daily reading quotas, and Turnstile on sign-up and login. Admin routes check the role in the database, not in a possibly stale token.
+- **Security headers:**
+  - a strict Content-Security-Policy that allows only the third parties we embed (Google Identity, Cloudflare Turnstile, Sentry ingest);
+  - `frame-ancestors 'none'`, HSTS and `nosniff`;
+  - a Permissions-Policy that allows only the microphone, for voice input.
+
+  Verified in a browser test with zero CSP violations.
+- **Error monitoring:** optional Sentry on both API and web. Since Sentry 11 collects request bodies, cookies and headers by default, all of that is switched off explicitly: questions, passwords and keys never leave the app. Styled error and 404 pages replace blank crashes.
 
 ### Fair randomness
 Cards are drawn **on the server** with a partial Fisher–Yates shuffle over `crypto.randomInt`, and each card is reversed with 50% probability. Unit tests check uniqueness, spread sizes and the distribution over 20,000 draws.
@@ -150,7 +157,7 @@ Without `GEMINI_API_KEY`, the API serves deterministic mock interpretations, so 
 | API | Render (free) | Blueprint in [`render.yaml`](./render.yaml); migrations run during the build |
 | Database | Neon (free) | Use the **direct** (non-pooled) connection string for migrations |
 | Keep-alive | cron-job.org | `GET /api/health` every 10 min |
-| Optional | Google OAuth, Cloudflare Turnstile | `GOOGLE_CLIENT_ID`, `TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY` |
+| Optional | Google OAuth, Cloudflare Turnstile, Sentry | `GOOGLE_CLIENT_ID`, `TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY`, `SENTRY_DSN` / `NEXT_PUBLIC_SENTRY_DSN` |
 
 Every environment variable is documented in [`apps/api/.env.example`](./apps/api/.env.example) and [ARCHITECTURE.md](./ARCHITECTURE.md#6-змінні-середовища).
 

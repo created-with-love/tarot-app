@@ -11,6 +11,7 @@ import {
 } from '@tarot/shared';
 import { AiBusyError, AiKeyError, AiService, type ServedBy } from '../ai/ai.service';
 import { KeysService } from '../keys/keys.module';
+import { reportError } from '../common/monitoring';
 import type { Reading, ReadingCard } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { drawCards } from './draw';
@@ -183,6 +184,10 @@ export class ReadingsService {
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       this.log.error(`Interpretation failed for ${id}: ${msg}`, err instanceof Error ? err.stack : undefined);
+      // Problems with a user's own key are expected and actionable by them — don't page on those.
+      if (!(err instanceof AiKeyError)) {
+        reportError(err, { area: 'interpretation', provider: served.provider ?? 'unknown', ownKey: String(reading.ownKey) });
+      }
       await this.prisma.reading.update({ where: { id }, data: { status: 'failed' } });
       emit({ type: 'error', message: userMessage(err) });
     }

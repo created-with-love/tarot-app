@@ -70,7 +70,8 @@ export class AuthService {
     return this.issueTokens(user);
   }
 
-  async login(dto: LoginDto) {
+  async login(dto: LoginDto, ip?: string) {
+    await this.turnstile.verify(dto.captcha, ip);
     const user = await this.prisma.user.findUnique({
       where: { email: dto.email.trim().toLowerCase() },
     });

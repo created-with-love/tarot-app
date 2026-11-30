@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { GoogleButton, OrDivider } from '@/components/auth/GoogleButton';
+import { Turnstile } from '@/components/auth/Turnstile';
 import { api } from '@/lib/api';
 import { useAuthConfig } from '@/lib/useAuthConfig';
 import { AuthFrame, Field } from '../AuthFrame';
@@ -13,17 +14,24 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [captcha, setCaptcha] = useState<string | null>(null);
+  // Turnstile tokens are single-use: remount the widget after every failed attempt.
+  const [captchaKey, setCaptchaKey] = useState(0);
+  const needCaptcha = !!config?.turnstileSiteKey;
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (needCaptcha && !captcha) return setError('Зачекайте, поки завершиться перевірка на бота');
     setBusy(true);
     setError(null);
     try {
-      await api('/auth/login', { method: 'POST', json: { email, password } });
+      await api('/auth/login', { method: 'POST', json: { email, password, captcha: captcha ?? undefined } });
       window.location.href = '/';
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Не вдалося увійти');
       setBusy(false);
+      setCaptcha(null);
+      setCaptchaKey((k) => k + 1);
     }
   };
 
@@ -47,6 +55,7 @@ export default function LoginPage() {
           value={password}
           onChange={(e) => setPassword(e.target.value)}
         />
+        {needCaptcha && <Turnstile key={captchaKey} siteKey={config!.turnstileSiteKey!} onToken={setCaptcha} />}
         {error && <p className="text-center text-danger">{error}</p>}
         <button type="submit" className="btn-gold w-full" disabled={busy}>
           {busy ? 'Відчиняю…' : 'Увійти'}

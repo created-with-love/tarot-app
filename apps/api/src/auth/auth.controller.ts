@@ -48,8 +48,8 @@ export class AuthController {
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @HttpCode(200)
   @Post('login')
-  async login(@Body() dto: LoginDto, @Res({ passthrough: true }) res: Response) {
-    const t = await this.auth.login(dto);
+  async login(@Body() dto: LoginDto, @Ip() ip: string, @Res({ passthrough: true }) res: Response) {
+    const t = await this.auth.login(dto, ip);
     setAuthCookies(res, t.access, t.refresh);
     return { ok: true };
   }

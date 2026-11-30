@@ -7,8 +7,11 @@ const snap = async (page: import('@playwright/test').Page, name: string, project
 };
 
 function newInvite(): string {
-  const out = execSync('pnpm --filter api -s invite 1', { encoding: 'utf8' }).trim().split('\n').pop()!;
-  return new URL(out).pathname;
+  const out = execSync('pnpm --filter api -s invite 1', { encoding: 'utf8' });
+  // The script may print other lines (e.g. dotenv notices); pick the link itself.
+  const link = /https?:\/\/\S+\/invite\/[\w-]+/.exec(out)?.[0];
+  if (!link) throw new Error(`Invite script printed no link:\n${out}`);
+  return new URL(link).pathname;
 }
 
 test('invite → onboarding → reading → history', async ({ page }, info) => {

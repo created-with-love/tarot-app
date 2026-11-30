@@ -7,6 +7,12 @@ export class LoginDto {
   @IsString()
   @MinLength(1)
   password!: string;
+
+  /** Cloudflare Turnstile token (required when Turnstile is configured). */
+  @IsOptional()
+  @IsString()
+  @MaxLength(4096)
+  captcha?: string;
 }
 
 export class RegisterDto {
