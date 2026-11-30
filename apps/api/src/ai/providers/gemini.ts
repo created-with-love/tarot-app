@@ -68,6 +68,14 @@ export class GeminiAdapter implements AiProviderAdapter {
     // Google answers an invalid key with 400 API_KEY_INVALID rather than 401.
     const msg = err instanceof Error ? err.message : '';
     if (statusOf(err) === 400 && /API[_ ]KEY|api key not valid/i.test(msg)) return 'auth';
+    if (statusOf(err) === 400 && /billing|FAILED_PRECONDITION/i.test(msg)) return 'quota';
+    if (statusOf(err) === 429) {
+      // "limit: 0" means this key's project has no quota at all for the model — typically a key
+      // from a project without billing (free tier), even if billing is set up on another project.
+      // A per-day quota won't recover within minutes either. Everything else is a per-minute limit.
+      if (/limit:\s*0\b|PerDay|per day|daily/i.test(msg)) return 'quota';
+      return 'ratelimit';
+    }
     return classifyByStatus(err);
   }
 }

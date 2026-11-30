@@ -41,9 +41,10 @@ export class AnthropicAdapter implements AiProviderAdapter {
 
   classify(err: unknown): AiErrorKind {
     if (err instanceof Anthropic.AuthenticationError || err instanceof Anthropic.PermissionDeniedError) return 'auth';
-    if (err instanceof Anthropic.RateLimitError) return 'quota';
+    if (err instanceof Anthropic.RateLimitError) return 'ratelimit';
     if (err instanceof Anthropic.NotFoundError) return 'notfound';
-    if (err instanceof Anthropic.BadRequestError) return 'bad';
+    // An empty balance comes back as 400 "Your credit balance is too low…".
+    if (err instanceof Anthropic.BadRequestError) return /credit balance/i.test(err.message) ? 'quota' : 'bad';
     if (err instanceof Anthropic.APIConnectionError) return 'busy';
     return classifyByStatus(err);
   }

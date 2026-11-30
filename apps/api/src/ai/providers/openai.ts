@@ -46,6 +46,9 @@ export class OpenAiAdapter implements AiProviderAdapter {
   }
 
   classify(err: unknown): AiErrorKind {
+    // OpenAI uses 429 both for "too many requests" and for "no credit left" (code insufficient_quota).
+    const code = (err as { code?: unknown } | null)?.code;
+    if (code === 'insufficient_quota' || code === 'billing_hard_limit_reached') return 'quota';
     return classifyByStatus(err);
   }
 }

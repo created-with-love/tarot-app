@@ -5,7 +5,7 @@ import { buildUserPrompt, PromptUser, SYSTEM_PROMPT } from './prompt';
 import { AnthropicAdapter } from './providers/anthropic';
 import { GeminiAdapter } from './providers/gemini';
 import { OpenAiAdapter } from './providers/openai';
-import type { AiErrorKind, AiProviderAdapter, ProviderId } from './providers/types';
+import { errorDetail, retryAfterMs, type AiErrorKind, type AiProviderAdapter, type ProviderId } from './providers/types';
 
 export interface InterpretRequest {
   question: string;
@@ -35,12 +35,16 @@ export class AiKeyError extends Error {
   constructor(
     readonly kind: AiErrorKind,
     readonly provider: ProviderId,
+    /** The provider's own explanation (redacted, short) — shown to the user. */
+    readonly detail = '',
   ) {
-    super(`${provider} key error: ${kind}`);
+    super(`${provider} key error: ${kind}${detail ? ` — ${detail}` : ''}`);
   }
 }
 
 const BACKOFF_MS = [1000, 2500];
+/** Longest we wait on a per-minute rate limit of the user's own key before giving up. */
+const MAX_RATELIMIT_WAIT_MS = 12_000;
 const FIRST_CHUNK_TIMEOUT_MS = 20_000;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const short = (e: unknown) => (e instanceof Error ? e.message : String(e)).slice(0, 200);
@@ -63,6 +67,7 @@ export class AiService implements OnModuleInit {
   private discovery: Promise<void> | null = null;
 
   backoffMs = BACKOFF_MS;
+  maxRateLimitWaitMs = MAX_RATELIMIT_WAIT_MS;
   firstChunkTimeoutMs = FIRST_CHUNK_TIMEOUT_MS;
 
   constructor(config: ConfigService) {
@@ -140,7 +145,7 @@ export class AiService implements OnModuleInit {
   /**
    * Tries models in order. Before the first chunk reaches the client:
    * - 5xx/overload → retry the same model with backoff;
-   * - 429/quota, 404, or no first chunk in time → next model;
+   * - 429/quota, 404, or no first chunk in time → next model (own key: rate limits wait and retry);
    * - 400 on Gemini → retry once without the thinking config.
    * For the user's own key, auth/quota/model problems are reported as AiKeyError.
    */
@@ -192,8 +197,15 @@ export class AiService implements OnModuleInit {
             break;
           }
           const kind = adapter.classify(e);
-          if (ownKey && (kind === 'auth' || kind === 'quota' || kind === 'notfound')) {
-            throw new AiKeyError(kind, adapter.id);
+          if (ownKey && kind === 'ratelimit' && attempt < this.backoffMs.length) {
+            // A per-minute limit on the user's own key: wait as long as the provider asks, then retry.
+            const wait = Math.min(retryAfterMs(e) ?? this.backoffMs[attempt] * 2, this.maxRateLimitWaitMs);
+            this.log.warn(`${model}: rate-limited, retry ${attempt + 1} in ${wait} ms (${errorDetail(e)})`);
+            await sleep(wait);
+            continue;
+          }
+          if (ownKey && (kind === 'auth' || kind === 'quota' || kind === 'notfound' || kind === 'ratelimit')) {
+            throw new AiKeyError(kind, adapter.id, errorDetail(e));
           }
           if (kind === 'bad' && adapter instanceof GeminiAdapter && withThinking) {
             this.log.warn(`${model}: 400, retrying without thinkingConfig (${short(e)})`);
@@ -207,8 +219,8 @@ export class AiService implements OnModuleInit {
             await sleep(this.backoffMs[attempt]);
             continue;
           }
-          if (kind === 'busy' || kind === 'quota') busy = true;
-          this.log.warn(`${model} failed (${kind}): ${short(e)}`);
+          if (kind === 'busy' || kind === 'quota' || kind === 'ratelimit') busy = true;
+          this.log.warn(`${model} failed (${kind}): ${errorDetail(e)}`);
           break; // next model
         }
       }

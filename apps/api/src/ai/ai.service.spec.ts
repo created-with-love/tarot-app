@@ -195,3 +195,55 @@ describe('AiService (own key)', () => {
     expect(calls).toHaveLength(3);
   });
 });
+
+describe('own-key rate limits and quota', () => {
+  beforeAll(() => jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined));
+
+  const own = { provider: 'GEMINI' as const, apiKey: 'k', model: 'gemini-x' };
+  const geminiError = (status: number, message: string) =>
+    Object.assign(new Error(JSON.stringify({ error: { code: status, message, status: 'RESOURCE_EXHAUSTED' } })), {
+      status,
+    });
+
+  it('waits out a per-minute rate limit and succeeds', async () => {
+    const { svc, gemini } = makeService((_, n) => (n === 1 ? geminiError(429, 'Too many requests. Please retry in 0.001s.') : chunks('ok')));
+    expect(await collect(svc.interpret(req, own))).toBe('ok');
+    expect(gemini.calls).toHaveLength(2);
+  });
+
+  it('reports a persistent rate limit as AiKeyError("ratelimit") with the provider message', async () => {
+    const { svc, gemini } = makeService(() => geminiError(429, 'Resource has been exhausted (e.g. check quota).'));
+    svc.maxRateLimitWaitMs = 1;
+    const err = await collect(svc.interpret(req, own)).catch((e) => e);
+    expect(err).toBeInstanceOf(AiKeyError);
+    expect(err.kind).toBe('ratelimit');
+    expect(err.detail).toBe('Resource has been exhausted (e.g. check quota).');
+    expect(gemini.calls).toHaveLength(3);
+  });
+
+  it('treats "limit: 0" (no billing on the key\'s project) as quota without retrying', async () => {
+    const { svc, gemini } = makeService(() =>
+      geminiError(429, 'Quota exceeded for metric: generate_content_free_tier_requests, limit: 0, model: gemini-x'),
+    );
+    const err = await collect(svc.interpret(req, own)).catch((e) => e);
+    expect(err.kind).toBe('quota');
+    expect(gemini.calls).toHaveLength(1);
+  });
+});
+
+describe('provider error helpers', () => {
+  it('classifies OpenAI insufficient_quota apart from rate limits', () => {
+    const { OpenAiAdapter } = jest.requireActual<typeof import('./providers/openai')>('./providers/openai');
+    const a = new OpenAiAdapter();
+    expect(a.classify(Object.assign(new Error('x'), { status: 429, code: 'insufficient_quota' }))).toBe('quota');
+    expect(a.classify(Object.assign(new Error('x'), { status: 429, code: 'rate_limit_exceeded' }))).toBe('ratelimit');
+  });
+
+  it('extracts and redacts the provider message', () => {
+    const { errorDetail, retryAfterMs } = jest.requireActual<typeof import('./providers/types')>('./providers/types');
+    const e = new Error('got status: 429. {"error":{"message":"Bad key AIzaSyA1234567890abcdefghijklmnop. Please retry in 7s."}}');
+    expect(errorDetail(e)).toBe('Bad key [key]. Please retry in 7s.');
+    expect(retryAfterMs(e)).toBe(7000);
+    expect(retryAfterMs(Object.assign(new Error(''), { headers: new Headers({ 'retry-after': '3' }) }))).toBe(3000);
+  });
+});
