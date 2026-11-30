@@ -106,7 +106,7 @@ Prisma 7 підключається до Postgres через драйвер-ад
 ### AI (`ai/`)
 
 - `prompt.ts`: `SYSTEM_PROMPT` задає роль таролога, українську мову, обмеження (без медичних, юридичних і фінансових вердиктів) і суворий формат із тегами. `buildUserPrompt()` збирає питання, розклад, карти з позиціями й орієнтацією, базові значення з `deck.ts`, ім'я та знак зодіаку.
-- `ai.service.ts`: `GoogleGenAI.models.generateContentStream` (модель із `GEMINI_MODEL`, за замовчуванням `gemini-2.5-flash`). **Без `GEMINI_API_KEY`** працює мок: збирає текст у тому ж форматі зі значень карт, тож усе можна розробляти офлайн.
+- `ai.service.ts`: `GoogleGenAI.models.generateContentStream` (модель із `GEMINI_MODEL`, за замовчуванням `gemini-3.8-flash`; для моделей 2.x вимикається thinking через `thinkingBudget: 0`, для 3.x+ ставиться `thinkingLevel: MINIMAL`). **Без `GEMINI_API_KEY`** працює мок: збирає текст у тому ж форматі зі значень карт, тож усе можна розробляти офлайн.
 
 ### Допоміжне
 
@@ -218,7 +218,7 @@ QuestionInput ─ask()─► Oracle: phase=shuffling
 | `DATABASE_URL` | Підключення до Postgres (Neon у продакшні). |
 | `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET` | Секрети для підпису токенів. |
 | `GEMINI_API_KEY` | Ключ Gemini; без нього працює мок. |
-| `GEMINI_MODEL` | Модель Gemini. |
+| `GEMINI_MODEL` | Модель Gemini (за замовчуванням `gemini-3.8-flash`). |
 | `DAILY_READING_LIMIT` | Скільки гадань можна зробити за добу. |
 | `PORT` | Порт API. |
 | `APP_URL` | Для скрипта інвайтів. |

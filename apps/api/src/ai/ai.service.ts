@@ -1,6 +1,6 @@
 import { Global, Injectable, Logger, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { GoogleGenAI } from '@google/genai';
+import { GoogleGenAI, ThinkingLevel, type ThinkingConfig } from '@google/genai';
 import { ANSWER_TAG, getCard, SUMMARY_TAG, type DrawnCard, type SpreadType } from '@tarot/shared';
 import { buildUserPrompt, PromptUser, SYSTEM_PROMPT } from './prompt';
 
@@ -20,7 +20,7 @@ export class AiService {
   constructor(config: ConfigService) {
     const apiKey = config.get<string>('GEMINI_API_KEY');
     this.client = apiKey ? new GoogleGenAI({ apiKey }) : null;
-    this.model = config.get<string>('GEMINI_MODEL') ?? 'gemini-2.5-flash';
+    this.model = config.get<string>('GEMINI_MODEL') || 'gemini-3.8-flash';
     if (!this.client) this.log.warn('GEMINI_API_KEY not set — using offline mock interpretations');
   }
 
@@ -37,8 +37,8 @@ export class AiService {
         systemInstruction: SYSTEM_PROMPT,
         temperature: 0.9,
         maxOutputTokens: 6144,
-        // Low thinking budget keeps first token fast and stays within free-tier quota.
-        thinkingConfig: { thinkingBudget: 0 },
+        // Minimal "thinking" keeps the first token fast and saves free-tier quota.
+        thinkingConfig: this.thinkingConfig(),
       },
     });
     let finish: string | undefined;
@@ -47,6 +47,13 @@ export class AiService {
       finish = chunk.candidates?.[0]?.finishReason ?? finish;
     }
     if (finish && finish !== 'STOP') this.log.warn(`Gemini finished with ${finish} (model ${this.model})`);
+  }
+
+  /** Gemini 2.x takes a token budget; Gemini 3+ takes a thinking level instead. */
+  private thinkingConfig(): ThinkingConfig {
+    return /^gemini-2\./.test(this.model)
+      ? { thinkingBudget: 0 }
+      : { thinkingLevel: ThinkingLevel.MINIMAL };
   }
 
   /** Offline fallback so the app is fully usable in development without a key. */
