@@ -25,7 +25,7 @@ function Paragraphs({ text }: { text: string }) {
             initial={{ opacity: 0, filter: 'blur(6px)' }}
             animate={{ opacity: 1, filter: 'blur(0px)' }}
             transition={{ duration: 0.9 }}
-            className="mb-3 last:mb-0"
+            className="mb-3 text-pretty last:mb-0"
           >
             {p}
           </motion.p>
@@ -57,13 +57,13 @@ export function ReadingText({ spreadType, cards, shorts, answer, streaming, erro
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.15 * i }}
-              className="panel rounded-xl px-5 py-4"
+              className="panel rounded-xl px-5 py-4 sm:px-6"
             >
               <div className="mb-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-                <span className="font-display text-xs uppercase tracking-[0.2em] text-gold-dim">
+                <span className="font-display text-[13px] uppercase tracking-[0.16em] text-gold-dim">
                   {spread.positions[c.position].name}
                 </span>
-                <span className="font-display text-lg text-gold-bright">{card.name}</span>
+                <span className="font-display text-xl text-gold-bright">{card.name}</span>
                 {c.reversed && <span className="text-sm italic text-muted">перевернута</span>}
               </div>
               {text ? (
@@ -72,7 +72,7 @@ export function ReadingText({ spreadType, cards, shorts, answer, streaming, erro
                 // The cards are known before the AI answers: show their classic
                 // meanings right away instead of a loading skeleton.
                 <div>
-                  <p className="italic text-text/70">{c.reversed ? card.reversed : card.upright}</p>
+                  <p className="text-muted">{c.reversed ? card.reversed : card.upright}</p>
                   {streaming && (
                     <p className="mt-1 text-sm text-gold-dim" style={{ animation: 'glow-pulse 2.4s ease-in-out infinite' }}>
                       ✦ карти шепочуть детальніше…
@@ -90,7 +90,7 @@ export function ReadingText({ spreadType, cards, shorts, answer, streaming, erro
           <div className="ornament mb-4 font-display text-sm uppercase tracking-[0.3em]">
             <span className="gold-text">Відповідь карт</span>
           </div>
-          <div className="text-[1.15rem] leading-relaxed text-text/95">
+          <div className="panel rounded-xl px-5 py-5 text-[1.0625rem] leading-[1.8] text-text sm:px-7 sm:py-6">
             {answer ? (
               <Paragraphs text={answer} />
             ) : (

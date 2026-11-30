@@ -16,6 +16,7 @@ function makeService(behaviour: (model: string, call: number) => unknown, env: R
   const config = { get: (k: string) => vars[k] } as unknown as ConfigService;
   const svc = new AiService(config);
   svc.backoffMs = [1, 1, 1];
+  svc.firstChunkTimeoutMs = 50;
   const calls: { model: string; thinking: boolean }[] = [];
   (svc as unknown as { client: unknown }).client = {
     models: {
@@ -93,6 +94,32 @@ describe('AiService retries', () => {
       'gemini-3.5-flash',
     ]);
     expect(calls.at(-1)!.model).toBe('gemini-3.9-flash-preview');
+  });
+
+  it('skips a model with exhausted quota (429) without retrying it', async () => {
+    const { svc, calls } = makeService((m) => (m === 'primary' ? apiError(429) : chunks('q')));
+    expect(await collect(svc.interpret(req))).toBe('q');
+    expect(calls.map((c) => c.model)).toEqual(['primary', 'backup']);
+  });
+
+  it('moves on when a model sends nothing before the timeout', async () => {
+    async function* silent() {
+      await new Promise((r) => setTimeout(r, 200));
+      yield { text: 'too late', candidates: [] };
+    }
+    const { svc, calls } = makeService((m) => (m === 'primary' ? silent() : chunks('fast')));
+    expect(await collect(svc.interpret(req))).toBe('fast');
+    expect(calls.map((c) => c.model)).toEqual(['primary', 'backup']);
+  });
+
+  it('does not time out once text is streaming', async () => {
+    async function* slowButStarted() {
+      yield { text: 'a', candidates: [] };
+      await new Promise((r) => setTimeout(r, 120));
+      yield { text: 'b', candidates: [{ finishReason: 'STOP' }] };
+    }
+    const { svc } = makeService(() => slowButStarted());
+    expect(await collect(svc.interpret(req))).toBe('ab');
   });
 
   it('does not retry after text has started streaming', async () => {

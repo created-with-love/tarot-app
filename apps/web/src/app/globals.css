@@ -2,7 +2,7 @@
 
 :root {
   --font-forum: 'Forum';
-  --font-cormorant: 'Cormorant Garamond';
+  --font-body: 'Lora';
   --bg: #0a0714;
   --bg-2: #120c22;
   --surface: rgb(255 255 255 / 0.035);
@@ -10,9 +10,9 @@
   --line: rgb(212 180 106 / 0.18);
   --gold: #d6b56c;
   --gold-bright: #f0d595;
-  --gold-dim: #8f7646;
-  --text: #ece4d2;
-  --muted: #a198b3;
+  --gold-dim: #b39a63;
+  --text: #efe8d8;
+  --muted: #b9b0cb;
   --amethyst: #8d6fd1;
   --danger: #e07a7a;
 }
@@ -31,7 +31,7 @@
   --color-amethyst: var(--amethyst);
   --color-danger: var(--danger);
   --font-display: var(--font-forum);
-  --font-serif: var(--font-cormorant);
+  --font-serif: var(--font-body);
 }
 
 html {
@@ -44,9 +44,11 @@ body {
     radial-gradient(ellipse 60% 50% at 50% 110%, rgb(214 181 108 / 0.08), transparent 70%),
     var(--bg);
   color: var(--text);
-  font-family: var(--font-cormorant), Georgia, serif;
-  font-size: 19px;
-  line-height: 1.55;
+  font-family: var(--font-body), Georgia, serif;
+  font-size: 17px;
+  line-height: 1.65;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
   min-height: 100dvh;
 }
 
@@ -82,7 +84,7 @@ body {
 }
 
 .panel {
-  background: linear-gradient(180deg, rgb(255 255 255 / 0.045), rgb(255 255 255 / 0.02));
+  background: linear-gradient(180deg, rgb(28 20 48 / 0.82), rgb(18 12 34 / 0.78));
   border: 1px solid var(--line);
   box-shadow: 0 0 0 1px rgb(0 0 0 / 0.4), 0 20px 60px -20px rgb(0 0 0 / 0.8);
   backdrop-filter: blur(12px);

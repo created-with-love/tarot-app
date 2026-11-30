@@ -14,8 +14,15 @@ export interface InterpretRequest {
 /** All models failed because the provider is overloaded / rate-limited. */
 export class AiBusyError extends Error {}
 
-const RETRYABLE = new Set([429, 500, 503, 504]);
-const BACKOFF_MS = [1000, 2000, 4000];
+/** Temporary overload: worth retrying the same model. */
+const RETRYABLE = new Set([500, 503, 504]);
+/** Quota exhausted for this model (free tier): skip straight to the next model. */
+const QUOTA = 429;
+const BACKOFF_MS = [1000, 2500];
+/** If a model hasn't sent its first chunk by then, give up on it and try the next. */
+const FIRST_CHUNK_TIMEOUT_MS = 20_000;
+
+class FirstChunkTimeout extends Error {}
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const statusOf = (e: unknown) => (e && typeof e === 'object' && 'status' in e ? Number(e.status) : 0);
 
@@ -28,6 +35,7 @@ export class AiService implements OnModuleInit {
   private readonly explicitFallbacks: boolean;
   /** Pause before each retry (overridable in tests). */
   backoffMs = BACKOFF_MS;
+  firstChunkTimeoutMs = FIRST_CHUNK_TIMEOUT_MS;
 
   constructor(config: ConfigService) {
     const apiKey = config.get<string>('GEMINI_API_KEY');
@@ -100,6 +108,14 @@ export class AiService implements OnModuleInit {
       let withThinking = true;
       for (let attempt = 0; attempt <= this.backoffMs.length; attempt++) {
         let started = false;
+        // Abort only while waiting for the first chunk; a long answer that is
+        // already streaming must not be cut off.
+        const abort = new AbortController();
+        let timedOut = false;
+        const timer = setTimeout(() => {
+          timedOut = true;
+          abort.abort();
+        }, this.firstChunkTimeoutMs);
         try {
           const stream = await this.client.models.generateContentStream({
             model,
@@ -108,13 +124,16 @@ export class AiService implements OnModuleInit {
               systemInstruction: SYSTEM_PROMPT,
               temperature: 0.9,
               maxOutputTokens: 6144,
-              // Minimal "thinking" keeps the first token fast and saves free-tier quota.
+              abortSignal: abort.signal,
+              // Low "thinking" keeps the first token fast and saves free-tier quota.
               ...(withThinking && { thinkingConfig: this.thinkingConfig(model) }),
             },
           });
           let finish: string | undefined;
           for await (const chunk of stream) {
+            if (timedOut) throw new FirstChunkTimeout();
             if (chunk.text) {
+              if (!started) clearTimeout(timer);
               started = true;
               yield chunk.text;
             }
@@ -124,9 +143,20 @@ export class AiService implements OnModuleInit {
           if (model !== this.models[0]) this.log.warn(`Served by fallback model ${model}`);
           return;
         } catch (e) {
+          clearTimeout(timer);
           if (started) throw e; // text already sent to the client — can't restart cleanly
           lastError = e;
+          if (timedOut || e instanceof FirstChunkTimeout) {
+            busy = true;
+            this.log.warn(`${model}: no response in ${this.firstChunkTimeoutMs / 1000}s, trying next model`);
+            break;
+          }
           const status = statusOf(e);
+          if (status === QUOTA) {
+            busy = true;
+            this.log.warn(`${model}: quota exhausted (429), trying next model`);
+            break;
+          }
           const msg = e instanceof Error ? e.message.slice(0, 200) : String(e);
           if (status === 400 && withThinking) {
             // Some models reject the thinking config — retry once without it.

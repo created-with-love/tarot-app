@@ -89,7 +89,7 @@ export function Sidebar({ open, onToggle, onNavigate, onProfile, onInvite }: Pro
           {open &&
             groups.map(([label, items]) => (
               <motion.div key={label} className="mb-4" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-                <div className="px-3 pb-1 font-display text-[11px] uppercase tracking-[0.2em] text-gold-dim">{label}</div>
+                <div className="px-3 pb-1 font-display text-xs uppercase tracking-[0.18em] text-gold-dim">{label}</div>
                 {items.map((r) => {
                   const active = pathname === `/reading/${r.id}`;
                   return (
@@ -97,13 +97,13 @@ export function Sidebar({ open, onToggle, onNavigate, onProfile, onInvite }: Pro
                       key={r.id}
                       className={clsx(
                         'group flex items-center rounded-lg transition-colors',
-                        active ? 'bg-gold/10 text-gold-bright' : 'text-text/80 hover:bg-white/5',
+                        active ? 'bg-gold/10 text-gold-bright' : 'text-text/90 hover:bg-white/5',
                       )}
                     >
                       <Link
                         href={`/reading/${r.id}`}
                         onClick={onNavigate}
-                        className="min-w-0 flex-1 truncate px-3 py-1.5 text-[17px]"
+                        className="min-w-0 flex-1 truncate px-3 py-2 text-[15px]"
                         title={r.question}
                       >
                         {r.summary ?? r.question}

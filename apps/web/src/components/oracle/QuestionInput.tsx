@@ -83,7 +83,7 @@ export function QuestionInput({ onAsk, disabled }: Props) {
             }
           }}
           placeholder={speech.listening ? 'Говоріть, я слухаю…' : 'Що ви хочете запитати у карт?'}
-          className="block w-full resize-none bg-transparent px-3 py-2 text-[1.15rem] outline-none placeholder:italic placeholder:text-muted/70"
+          className="block w-full resize-none bg-transparent px-3 py-2 text-[1.0625rem] outline-none placeholder:italic placeholder:text-muted/70"
           aria-label="Ваше питання"
         />
         <div className="flex flex-wrap items-center gap-2 px-1 pb-1">

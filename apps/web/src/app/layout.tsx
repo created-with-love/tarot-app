@@ -4,14 +4,14 @@ import { Starfield } from '@/components/Starfield';
 // Self-hosted fonts (no network access needed at build time).
 import '@fontsource/forum/cyrillic-400.css';
 import '@fontsource/forum/latin-400.css';
-import '@fontsource/cormorant-garamond/cyrillic-400.css';
-import '@fontsource/cormorant-garamond/cyrillic-400-italic.css';
-import '@fontsource/cormorant-garamond/cyrillic-500.css';
-import '@fontsource/cormorant-garamond/cyrillic-600.css';
-import '@fontsource/cormorant-garamond/latin-400.css';
-import '@fontsource/cormorant-garamond/latin-400-italic.css';
-import '@fontsource/cormorant-garamond/latin-500.css';
-import '@fontsource/cormorant-garamond/latin-600.css';
+import '@fontsource/lora/cyrillic-400.css';
+import '@fontsource/lora/cyrillic-400-italic.css';
+import '@fontsource/lora/cyrillic-500.css';
+import '@fontsource/lora/cyrillic-600.css';
+import '@fontsource/lora/latin-400.css';
+import '@fontsource/lora/latin-400-italic.css';
+import '@fontsource/lora/latin-500.css';
+import '@fontsource/lora/latin-600.css';
 import './globals.css';
 
 export const metadata: Metadata = {

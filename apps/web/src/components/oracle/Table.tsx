@@ -117,7 +117,7 @@ export function Table({ spreadType, cards, phase, onPhaseDone }: Props) {
                     {(r) => <TarotCard cardId={c.cardId} reversed={c.reversed} revealed={r} width={layout.cardW} />}
                   </RevealDelay>
                   <motion.div
-                    className="absolute left-1/2 mt-2 w-[140%] -translate-x-1/2 text-center font-display text-[10px] uppercase leading-tight tracking-[0.08em] text-gold-dim sm:text-xs sm:tracking-[0.18em]"
+                    className="absolute left-1/2 mt-2 w-[140%] -translate-x-1/2 text-center font-display text-[11px] uppercase leading-tight tracking-[0.08em] text-gold-dim sm:text-[13px] sm:tracking-[0.16em]"
                     initial={{ opacity: 0 }}
                     animate={{ opacity: revealed ? 1 : 0 }}
                     transition={{ delay: phase === 'revealing' ? i * REVEAL_STAGGER + 0.6 : 0 }}
