@@ -109,11 +109,14 @@ export class AiService {
     throw lastError instanceof Error ? lastError : new Error(String(lastError));
   }
 
-  /** Gemini 2.x takes a token budget; Gemini 3+ takes a thinking level instead. */
+  /**
+   * Gemini 2.x takes a token budget; Gemini 3+ takes a thinking level instead.
+   * LOW, not MINIMAL: gemini-3.8-flash rejects MINIMAL with a 400.
+   */
   private thinkingConfig(model: string): ThinkingConfig {
     return /^gemini-2\./.test(model)
       ? { thinkingBudget: 0 }
-      : { thinkingLevel: ThinkingLevel.MINIMAL };
+      : { thinkingLevel: ThinkingLevel.LOW };
   }
 
   /** Offline fallback so the app is fully usable in development without a key. */
