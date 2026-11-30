@@ -181,3 +181,7 @@ e2e/                   Playwright specs
 
 - Card images: the Rider–Waite–Smith deck (1909), illustrated by Pamela Colman Smith. Public domain, sourced from Wikimedia Commons.
 - Fonts: Forum and Lora (SIL Open Font License).
+
+## License
+
+[MIT](./LICENSE) © Volodymyr Ivanchenko. Card images are public domain.
