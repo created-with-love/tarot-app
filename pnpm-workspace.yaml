@@ -7,3 +7,5 @@ allowBuilds:
   "@parcel/watcher": true
   protobufjs: false
   sharp: true
+  prisma: true
+  "@prisma/engines": true

@@ -1,9 +1,13 @@
-# Pings the free Render instance so it doesn't fall asleep (cold start ≈ 30–50 s).
-# Set the repository variable API_HEALTH_URL, e.g. https://tarot-api.onrender.com/api/health
-name: keep-alive
+# Manual health check of the Render API.
+#
+# The primary keep-alive is an external free pinger (cron-job.org, every 10 min →
+# https://<service>.onrender.com/api/health). A GitHub cron is NOT used on purpose:
+# in a private repo each run bills at least 1 Actions minute, and pinging every
+# 10 minutes (~4,300 runs/month) exceeds the 2,000 free minutes.
+#
+# Set the repository variable API_HEALTH_URL to use this workflow.
+name: health-check
 on:
-  schedule:
-    - cron: "*/10 6-23 * * *" # every 10 min, 06:00–23:59 UTC (saves free hours at night)
   workflow_dispatch:
 jobs:
   ping:
