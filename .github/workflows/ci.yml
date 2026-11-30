@@ -1,0 +1,85 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Types · lint · unit tests · build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4 # version comes from "packageManager" in package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Type-check API
+        run: pnpm --filter api exec tsc --noEmit -p tsconfig.json
+      - name: Unit tests
+        run: pnpm --filter api test
+      - name: Type-check web
+        run: pnpm --filter web exec tsc --noEmit
+      - name: Lint web
+        run: pnpm --filter web lint
+      - name: Build web
+        run: pnpm --filter web build
+
+  e2e:
+    name: E2E (Playwright, desktop + mobile)
+    runs-on: ubuntu-latest
+    needs: checks
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: tarot
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/tarot
+      JWT_ACCESS_SECRET: ci-access-secret-not-for-production
+      JWT_REFRESH_SECRET: ci-refresh-secret-not-for-production
+      KEY_ENCRYPTION_SECRET: ci-key-encryption-secret-not-for-production
+      REGISTRATION_MODE: open
+      DAILY_READING_LIMIT: '3'
+      THROTTLE_SKIP_LOCAL: '1' # every test signs up from 127.0.0.1
+      # No GEMINI_API_KEY: the API serves mock interpretations.
+      # psql in the specs
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Migrate database
+        run: pnpm --filter api exec prisma migrate deploy
+      - name: Install Chromium
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Run E2E
+        run: pnpm e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: |
+            playwright-report
+            test-results
+          retention-days: 7

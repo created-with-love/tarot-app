@@ -6,6 +6,7 @@
 
 [**Live demo →**](https://tarot-app-beta-seven.vercel.app) &nbsp;·&nbsp; [Architecture (UA)](./ARCHITECTURE.md)
 
+[![CI](https://github.com/created-with-love/tarot-app/actions/workflows/ci.yml/badge.svg)](https://github.com/created-with-love/tarot-app/actions/workflows/ci.yml)
 ![Next.js](https://img.shields.io/badge/Next.js-15-000?logo=nextdotjs)
 ![React](https://img.shields.io/badge/React-19-149eca?logo=react&logoColor=white)
 ![NestJS](https://img.shields.io/badge/NestJS-11-e0234e?logo=nestjs&logoColor=white)
@@ -125,6 +126,8 @@ pnpm --filter api test   # unit
 pnpm e2e                 # end-to-end (starts the dev servers if needed)
 ```
 
+Both run in [GitHub Actions](./.github/workflows/ci.yml) on every push and pull request. E2E runs against a real PostgreSQL service container with mock AI responses. Dependabot keeps dependencies up to date.
+
 ## Getting started
 
 **Requirements:** Node 22+, pnpm, PostgreSQL.
@@ -172,7 +175,6 @@ e2e/                   Playwright specs
 ## Roadmap
 
 - [ ] "Sign in with ChatGPT" (OpenAI's subscription-backed OAuth): the provider layer is ready, pending OpenAI's approval for server-side apps
-- [ ] CI: unit and E2E tests on every pull request (GitHub Actions + a Postgres service)
 - [ ] Celtic Cross spread and per-card pages with meanings
 - [ ] English UI (i18n)
 - [ ] PWA: installable app, offline history
