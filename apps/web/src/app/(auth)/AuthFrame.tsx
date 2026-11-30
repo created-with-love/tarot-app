@@ -32,7 +32,8 @@ export function AuthFrame({ title, subtitle, children }: { title: string; subtit
         transition={{ delay: 0.3 }}
       >
         <h1 className="text-center font-display text-3xl tracking-wide gold-text">{title}</h1>
-        {subtitle && <p className="mt-2 text-center italic text-muted">{subtitle}</p>}
+        {/* Two lines reserved: the Ukrainian subtitle wraps, the English one doesn't, and the form below shouldn't jump on a language switch */}
+        {subtitle && <p className="mt-2 flex min-h-[2lh] items-center justify-center text-center italic text-muted">{subtitle}</p>}
         <div className="ornament my-5 text-xs">✦</div>
         {children}
       </motion.div>
