@@ -1,8 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
-import { GoogleButton, OrDivider } from '@/components/auth/GoogleButton';
+import { useEffect, useState } from 'react';
+import { GoogleButton, GoogleSlotPlaceholder, OrDivider } from '@/components/auth/GoogleButton';
 import { Turnstile } from '@/components/auth/Turnstile';
 import { api } from '@/lib/api';
 import { useAuthConfig } from '@/lib/useAuthConfig';
@@ -20,6 +20,14 @@ export default function LoginPage() {
   // Turnstile tokens are single-use: remount the widget after every failed attempt.
   const [captchaKey, setCaptchaKey] = useState(0);
   const needCaptcha = !!config?.turnstileSiteKey;
+  const [googleDown, setGoogleDown] = useState(false);
+
+  // Back from the redirect-mode Google sign-in with an error
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('error') === 'google') {
+      setError(tr('Не вдалося увійти через Google. Спробуйте ще раз.', 'Google sign-in didn’t go through. Please try again.'));
+    }
+  }, [tr]);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -48,9 +56,16 @@ export default function LoginPage() {
           : tr('Двері відчиняються лише для запрошених', 'The door opens for invited guests only')
       }
     >
-      {config?.googleClientId && (
+      {/* While the config loads, hold the space for the Google button so the form doesn't jump */}
+      {!googleDown && (config === null || config.googleClientId) && (
         <>
-          <GoogleButton clientId={config.googleClientId} onError={setError} />
+          {config?.googleClientId ? (
+            <GoogleButton clientId={config.googleClientId} onError={setError} onUnavailable={() => setGoogleDown(true)} />
+          ) : (
+            <div className="mx-auto h-[44px] w-full max-w-[400px]">
+              <GoogleSlotPlaceholder label={tr('Продовжити з Google', 'Continue with Google')} />
+            </div>
+          )}
           <OrDivider />
         </>
       )}

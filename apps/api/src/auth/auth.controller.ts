@@ -35,6 +35,35 @@ export class AuthController {
     return { ok: true };
   }
 
+  /**
+   * Google Identity Services in redirect mode (touch devices): Google POSTs a form here with
+   * `credential` and `g_csrf_token`. We check the double-submit CSRF cookie, sign the user in and
+   * send them back into the app. The popup flow is unreliable on mobile (it ends on a blank tab).
+   * The invite token, if any, comes from a short-lived cookie set by the sign-up page.
+   */
+  @Public()
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Post('google/redirect')
+  async googleRedirect(@Req() req: Request, @Res() res: Response) {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const credential = typeof body.credential === 'string' ? body.credential : '';
+    const csrfBody = typeof body.g_csrf_token === 'string' ? body.g_csrf_token : '';
+    const csrfCookie = req.cookies?.g_csrf_token as string | undefined;
+    const invite = req.cookies?.gsi_invite as string | undefined;
+    res.clearCookie('gsi_invite', { path: '/api/auth' });
+    try {
+      // If the browser sent the cookie, it must match the form field (login-CSRF protection).
+      if (!credential || !csrfBody || (csrfCookie !== undefined && csrfCookie !== csrfBody)) {
+        throw new Error('bad google redirect payload');
+      }
+      const t = await this.auth.google(credential, invite || undefined);
+      setAuthCookies(res, t.access, t.refresh);
+      res.redirect(303, '/');
+    } catch {
+      res.redirect(303, '/login?error=google');
+    }
+  }
+
   @Public()
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @Post('register')

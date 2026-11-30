@@ -17,6 +17,7 @@ export function SignUpForm({ config, inviteToken }: { config: AuthConfig; invite
   const [captchaKey, setCaptchaKey] = useState(0);
   const [agree, setAgree] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [googleDown, setGoogleDown] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) =>
@@ -45,9 +46,9 @@ export function SignUpForm({ config, inviteToken }: { config: AuthConfig; invite
 
   return (
     <>
-      {config.googleClientId && (
+      {config.googleClientId && !googleDown && (
         <>
-          <GoogleButton clientId={config.googleClientId} inviteToken={inviteToken} onError={setError} />
+          <GoogleButton clientId={config.googleClientId} inviteToken={inviteToken} onError={setError} onUnavailable={() => setGoogleDown(true)} />
           <p className="mt-2 text-center text-xs text-muted">
             {tr('Продовжуючи через Google, ви погоджуєтесь з', 'By continuing with Google you agree to the')}{' '}
             <a href="/terms" className="underline hover:text-gold">{tr('умовами', 'terms')}</a> {tr('і', 'and the')}{' '}
