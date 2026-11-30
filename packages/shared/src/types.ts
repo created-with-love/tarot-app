@@ -1,0 +1,48 @@
+import type { SpreadType } from './spreads';
+
+export interface PublicUser {
+  id: string;
+  email: string;
+  name: string;
+  birthDate: string | null;
+  birthTime: string | null;
+  zodiacSign: string | null;
+  role: 'USER' | 'ADMIN';
+  onboarded: boolean;
+}
+
+export interface DrawnCard {
+  cardId: string;
+  position: number;
+  reversed: boolean;
+}
+
+export interface Interpretation {
+  cards: { position: number; short: string }[];
+  answer: string;
+}
+
+export interface ReadingDto {
+  id: string;
+  question: string;
+  spreadType: SpreadType;
+  status: 'pending' | 'done' | 'failed';
+  summary: string | null;
+  interpretation: Interpretation | null;
+  cards: DrawnCard[];
+  createdAt: string;
+}
+
+export interface ReadingListItem {
+  id: string;
+  question: string;
+  summary: string | null;
+  spreadType: SpreadType;
+  createdAt: string;
+}
+
+/** Server-sent events emitted by POST /api/readings/:id/stream */
+export type ReadingStreamEvent =
+  | { type: 'delta'; text: string }
+  | { type: 'done'; reading: ReadingDto }
+  | { type: 'error'; message: string };

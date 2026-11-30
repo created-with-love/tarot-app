@@ -1,0 +1,78 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum SpreadType {
+  ONE
+  THREE
+  PATH
+}
+
+model User {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  passwordHash String
+  name         String
+  birthDate    DateTime? @db.Date
+  birthTime    String?   // "HH:mm", approximate
+  zodiacSign   String?
+  role         Role      @default(USER)
+  onboardedAt  DateTime?
+  tokenVersion Int       @default(0) // bump to invalidate refresh tokens
+  createdAt    DateTime  @default(now())
+
+  readings       Reading[]
+  invitesCreated Invite[]  @relation("InviteCreator")
+  invitedBy      Invite?   @relation("InviteUsedBy", fields: [invitedById], references: [id])
+  invitedById    String?
+}
+
+model Invite {
+  id          String    @id @default(cuid())
+  token       String    @unique
+  maxUses     Int       @default(1)
+  usedCount   Int       @default(0)
+  expiresAt   DateTime?
+  note        String?
+  createdAt   DateTime  @default(now())
+  createdBy   User?     @relation("InviteCreator", fields: [createdById], references: [id])
+  createdById String?
+  usedBy      User[]    @relation("InviteUsedBy")
+}
+
+model Reading {
+  id             String        @id @default(cuid())
+  user           User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId         String
+  question       String
+  spreadType     SpreadType
+  interpretation Json?         // { cards: [{ short }], answer }
+  summary        String?
+  status         String        @default("pending") // pending | done | failed
+  createdAt      DateTime      @default(now())
+  cards          ReadingCard[]
+
+  @@index([userId, createdAt])
+}
+
+model ReadingCard {
+  id        String  @id @default(cuid())
+  reading   Reading @relation(fields: [readingId], references: [id], onDelete: Cascade)
+  readingId String
+  cardId    String
+  position  Int
+  reversed  Boolean
+
+  @@unique([readingId, position])
+}

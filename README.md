@@ -1,0 +1,53 @@
+# Аркана — гадання на таро
+
+Приватний веб-додаток для гадання на таро. Доступ лише за інвайт-посиланням.
+
+| Частина | Технології |
+|---|---|
+| `apps/web` | Next.js 15, Tailwind 4, Motion (анімації), Web Speech API (голос) |
+| `apps/api` | NestJS 11, Prisma 7 + PostgreSQL, JWT у httpOnly-cookie, Gemini |
+| `packages/shared` | колода (78 карт), розклади, типи, парсер тлумачення |
+
+Next проксує `/api/*` на Nest (`next.config.ts`), тому cookie лишаються first-party і CORS не потрібен.
+
+## Локальний запуск
+
+```bash
+pnpm install
+cp apps/api/.env.example apps/api/.env      # заповніть DATABASE_URL і секрети
+cp apps/web/.env.example apps/web/.env.local
+pnpm --filter api db:migrate                 # створює таблиці
+pnpm dev                                     # web :3000, api :4000
+pnpm --filter api invite 1                   # друкує посилання-запрошення
+```
+
+Без `GEMINI_API_KEY` API віддає тестові (мок) тлумачення, тож усе можна розробляти офлайн.
+
+Щоб зробити себе адміном (тоді зможете створювати інвайти через `POST /api/invites`):
+```sql
+UPDATE "User" SET role = 'ADMIN' WHERE email = 'you@example.com';
+```
+
+## Тести
+
+```bash
+pnpm --filter api test   # unit: тасування, парсер
+pnpm e2e                 # Playwright: інвайт → онбординг → гадання → історія (desktop + mobile)
+```
+
+## Деплой (усе безкоштовно)
+
+1. **Neon** (neon.tech): створіть проєкт і скопіюйте connection string (`...?sslmode=require`).
+2. **Google AI Studio** (aistudio.google.com): створіть API-ключ.
+3. **Render**: New → Blueprint → оберіть цей репозиторій (`render.yaml`). Вкажіть `DATABASE_URL` і `GEMINI_API_KEY`. Міграції запускаються під час збірки.
+4. **Vercel**: імпортуйте репозиторій, Root Directory `apps/web`, змінна `API_URL=https://<ваш-сервіс>.onrender.com`.
+5. **Keep-alive**: у GitHub → Settings → Variables додайте `API_HEALTH_URL=https://<ваш-сервіс>.onrender.com/api/health`. Тоді workflow пінгує API кожні 10 хвилин, щоб він не засинав.
+6. Запрошення для продакшну: `DATABASE_URL=<neon> APP_URL=https://<ваш-сайт>.vercel.app pnpm --filter api invite 5 30`.
+
+## Зображення карт
+
+Колода Rider–Waite–Smith 1909 року (ілюстрації Памели Колман Сміт) є суспільним надбанням. Як оновити зображення:
+```bash
+node apps/web/scripts/fetch-cards.mjs /tmp/cards-raw              # завантажити з Wikimedia Commons
+node apps/web/scripts/process-cards.mjs /tmp/cards-raw apps/web/public/cards   # стилізувати → WebP
+```

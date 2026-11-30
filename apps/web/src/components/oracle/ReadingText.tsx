@@ -1,0 +1,98 @@
+'use client';
+
+import { getCard, SPREADS, type DrawnCard, type SpreadType } from '@tarot/shared';
+import { motion } from 'motion/react';
+
+interface Props {
+  spreadType: SpreadType;
+  cards: DrawnCard[];
+  shorts: Record<number, string>;
+  answer: string;
+  streaming: boolean;
+  error?: string | null;
+  onRetry?: () => void;
+}
+
+function Paragraphs({ text }: { text: string }) {
+  return (
+    <>
+      {text
+        .split(/\n{2,}/)
+        .filter(Boolean)
+        .map((p, i) => (
+          <motion.p
+            key={i}
+            initial={{ opacity: 0, filter: 'blur(6px)' }}
+            animate={{ opacity: 1, filter: 'blur(0px)' }}
+            transition={{ duration: 0.9 }}
+            className="mb-3 last:mb-0"
+          >
+            {p}
+          </motion.p>
+        ))}
+    </>
+  );
+}
+
+function Pending() {
+  return (
+    <div className="space-y-2" aria-label="Карти промовляють…">
+      <div className="shimmer h-3 w-11/12 rounded bg-white/5" />
+      <div className="shimmer h-3 w-8/12 rounded bg-white/5" />
+    </div>
+  );
+}
+
+export function ReadingText({ spreadType, cards, shorts, answer, streaming, error, onRetry }: Props) {
+  const spread = SPREADS[spreadType];
+  return (
+    <div className="mx-auto w-full max-w-2xl space-y-6">
+      <div className="grid gap-4">
+        {cards.map((c, i) => {
+          const card = getCard(c.cardId)!;
+          const text = shorts[c.position];
+          return (
+            <motion.div
+              key={c.position}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.15 * i }}
+              className="panel rounded-xl px-5 py-4"
+            >
+              <div className="mb-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+                <span className="font-display text-xs uppercase tracking-[0.2em] text-gold-dim">
+                  {spread.positions[c.position].name}
+                </span>
+                <span className="font-display text-lg text-gold-bright">{card.name}</span>
+                {c.reversed && <span className="text-sm italic text-muted">перевернута</span>}
+              </div>
+              {text ? <Paragraphs text={text} /> : streaming ? <Pending /> : null}
+            </motion.div>
+          );
+        })}
+      </div>
+
+      {(answer || streaming) && !error && (
+        <section>
+          <div className="ornament mb-4 font-display text-sm uppercase tracking-[0.3em]">
+            <span className="gold-text">Відповідь карт</span>
+          </div>
+          <div className="text-[1.15rem] leading-relaxed text-text/95">
+            {answer ? <Paragraphs text={answer} /> : <Pending />}
+          </div>
+        </section>
+      )}
+
+      {error && (
+        <div className="panel rounded-xl px-5 py-4 text-center">
+          <p className="mb-3 text-danger">{error}</p>
+          {onRetry && (
+            <button className="btn-gold" onClick={onRetry}>
+              Спробувати ще раз
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

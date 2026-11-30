@@ -1,0 +1,74 @@
+'use client';
+
+import { Menu } from 'lucide-react';
+import { AnimatePresence } from 'motion/react';
+import { useEffect, useState } from 'react';
+import { AppProvider, useApp } from './AppContext';
+import { Onboarding } from './Onboarding';
+import { Sidebar } from './Sidebar';
+
+const KEY = 'sidebar-open';
+
+function Shell({ children }: { children: React.ReactNode }) {
+  const { showRules, setShowRules } = useApp();
+  const [open, setOpen] = useState(true);
+  const [profile, setProfile] = useState(false);
+
+  useEffect(() => {
+    const mobile = window.matchMedia('(max-width: 767px)').matches;
+    let saved: string | null = null;
+    try {
+      saved = localStorage.getItem(KEY);
+    } catch {}
+    setOpen(mobile ? false : saved !== '0');
+  }, []);
+
+  const toggle = () =>
+    setOpen((o) => {
+      try {
+        localStorage.setItem(KEY, o ? '0' : '1');
+      } catch {}
+      return !o;
+    });
+
+  const closeOnMobile = () => {
+    if (window.matchMedia('(max-width: 767px)').matches) setOpen(false);
+  };
+
+  return (
+    <div className="flex h-dvh overflow-hidden">
+      <Sidebar open={open} onToggle={toggle} onNavigate={closeOnMobile} onProfile={() => setProfile(true)} />
+      {open && <div className="fixed inset-0 z-30 bg-black/50 md:hidden" onClick={() => setOpen(false)} aria-hidden />}
+
+      <main className="relative flex min-w-0 flex-1 flex-col overflow-y-auto">
+        <div className="sticky top-0 z-20 flex items-center gap-2 p-3 md:hidden">
+          <button className="btn-ghost bg-bg/60 backdrop-blur" onClick={() => setOpen(true)} aria-label="Меню">
+            <Menu size={20} />
+          </button>
+          <span className="font-display tracking-[0.2em] gold-text">АРКАНА</span>
+        </div>
+        {children}
+      </main>
+
+      <AnimatePresence>
+        {(showRules || profile) && (
+          <Onboarding
+            profileOnly={profile}
+            onClose={() => {
+              setShowRules(false);
+              setProfile(false);
+            }}
+          />
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+export function AppShell({ children }: { children: React.ReactNode }) {
+  return (
+    <AppProvider>
+      <Shell>{children}</Shell>
+    </AppProvider>
+  );
+}
