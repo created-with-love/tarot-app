@@ -41,7 +41,7 @@ pnpm e2e                 # Playwright: інвайт → онбординг → �
 2. **Google AI Studio** (aistudio.google.com): створіть API-ключ.
 3. **Render**: New → Blueprint → оберіть цей репозиторій (`render.yaml`). Вкажіть `DATABASE_URL` і `GEMINI_API_KEY`. Міграції запускаються під час збірки.
 4. **Vercel**: імпортуйте репозиторій, Root Directory `apps/web`, змінна `API_URL=https://<ваш-сервіс>.onrender.com`.
-5. **Keep-alive**: у GitHub → Settings → Variables додайте `API_HEALTH_URL=https://<ваш-сервіс>.onrender.com/api/health`. Тоді workflow пінгує API кожні 10 хвилин, щоб він не засинав.
+5. **Keep-alive**: на cron-job.org (безкоштовно) створіть задачу, яка кожні 10 хвилин відкриває `https://<ваш-сервіс>.onrender.com/api/health`, щоб безкоштовний Render не засинав. GitHub cron не використовуємо: у приватному репозиторії він з'їв би безкоштовні хвилини Actions.
 6. **Перше запрошення.** Поки в базі немає жодного користувача, API при старті сам створює запрошення і пише його в лог: Render → ваш сервіс → **Logs**, рядок `FIRST INVITE (becomes admin): …/invite/<token>`. Хто зареєструється за ним, той стане адміном. Усі наступні запрошення: кнопка **«Запросити»** у боковому меню (її бачить лише адмін).
 
 ## Зображення карт
