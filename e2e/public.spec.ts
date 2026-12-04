@@ -34,11 +34,15 @@ test('open sign-up → limits → own key settings → delete account', async ({
   await expect(page.getByText('Безкоштовних гадань на сьогодні: 3 з 3')).toBeVisible();
   await snap(page, 'p02-home', p);
 
-  // Use up the free readings through the API, then the UI shows the limit
-  for (let i = 0; i < 3; i++) {
-    const r = await page.request.post('/api/readings', { data: { question: 'Перевірка ліміту?', spreadType: 'ONE' } });
-    expect(r.ok()).toBeTruthy();
-  }
+  // Use up the free readings through the API with parallel requests: the limit holds
+  // under a race (exactly 3 pass, the rest get 429), then the UI shows it.
+  const statuses = await Promise.all(
+    Array.from({ length: 6 }, () =>
+      page.request.post('/api/readings', { data: { question: 'Перевірка ліміту?', spreadType: 'ONE' } }).then((r) => r.status()),
+    ),
+  );
+  expect(statuses.filter((s) => s === 201)).toHaveLength(3);
+  expect(statuses.filter((s) => s === 429)).toHaveLength(3);
   await page.reload();
   await expect(page.getByText('Безкоштовні гадання на сьогодні закінчились')).toBeVisible();
   await page.getByLabel('Ваше питання').fill('Ще одне питання до карт?');

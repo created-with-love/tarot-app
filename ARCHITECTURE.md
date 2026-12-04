@@ -45,7 +45,7 @@ Prisma 7 підключається до Postgres через драйвер-ад
 |---|---|---|
 | `User` | користувач | `email` (унікальний), `passwordHash` (argon2), `name`, `birthDate?`, `birthTime?`, `zodiacSign?`, `role` (USER/ADMIN), `onboardedAt?` (чи бачив правила), `tokenVersion` (збільшується, щоб анулювати всі refresh-токени), `invitedById` |
 | `Invite` | запрошення | `token` (унікальний, випадковий), `maxUses`, `usedCount`, `expiresAt?` |
-| `Reading` | одне гадання | `userId`, `question`, `spreadType`, `status` (`pending` → `streaming` → `done` / `failed`), `interpretation` (JSON: `{cards:[{position,short}], answer}`), `summary` (назва для історії), `lang` (`uk`/`en`), `parentId?` (уточнення → кореневе гадання), `shareId?` |
+| `Reading` | одне гадання | `userId`, `question`, `spreadType`, `status` (enum `ReadingStatus`: `pending` → `streaming` → `done` / `failed`), `claimedAt?` (коли генерацію «забрав» запит), `interpretation` (JSON: `{cards:[{position,short}], answer}`), `summary` (назва для історії), `lang` (`uk`/`en`), `parentId?` (уточнення → кореневе гадання), `shareId?` |
 | `ReadingCard` | карта в гаданні | `readingId`, `cardId`, `position`, `reversed`; пара (readingId, position) унікальна |
 
 Зв'язки: `User 1─* Reading 1─* ReadingCard`, `Invite 1─* User` (хто за яким запрошенням зареєструвався). Якщо видалити гадання, каскадно видаляються і його карти.
@@ -60,7 +60,7 @@ Prisma 7 підключається до Postgres через драйвер-ад
 - `setGlobalPrefix('api')`: усі маршрути починаються з `/api`;
 - `cookieParser()`: токени приходять у cookie;
 - глобальний `ValidationPipe`: DTO перевіряються декораторами `class-validator`, а зайві поля відхиляються;
-- `trust proxy`: запити приходять через проксі Next і Render.
+- `trust proxy` з `TRUST_PROXY` (`common/trust-proxy.ts`): скільки проксі-хопів довіряти. Від цього залежить `req.ip`, за яким рахує rate limit. Порожньо = довіряти всьому `X-Forwarded-For` (його може підробити клієнт); значення підбирається через `GET /api/health/ip` (лише ADMIN).
 
 **`src/app.module.ts`** — кореневий модуль. Він підключає `ConfigModule` (змінні з `.env`), `ThrottlerModule` (rate limit: 120 запитів на хвилину, для логіну й реєстрації окремо суворіше) і всі функціональні модулі. Тут же лежить `HealthController` (`GET /api/health`, його пінгує keep-alive).
 
@@ -107,19 +107,19 @@ Prisma 7 підключається до Postgres через драйвер-ад
 ### Гадання: шлях запиту
 
 **Крок 1. Створення.** `POST /api/readings {question, spreadType}` → `ReadingsService.create`:
-- перевіряє денний ліміт (`DAILY_READING_LIMIT`, гадань за останні 24 години);
+- перевіряє денний ліміт (`DAILY_READING_LIMIT`, гадань за останні 24 години). Перевірка і вставка йдуть в одній транзакції під `pg_advisory_xact_lock(hashtext(userId))`, тож паралельні запити одного користувача стають у чергу й не перевищать ліміт;
 - `drawCards(n)` із `draw.ts`: частковий алгоритм Фішера–Єйтса на `crypto.randomInt`, кожна карта перевернута з імовірністю 50%;
 - зберігає `Reading` (status `pending`) з картами й повертає `ReadingDto`. Карти вже відомі, а тлумачення ще немає.
 
 **Крок 2. Тлумачення (SSE).** `GET /api/readings/:id/stream` (декоратор `@Sse`, Server-Sent Events) → `ReadingsService.stream`:
 - якщо гадання вже `done`, одразу відправляє подію `done`;
-- інакше атомарно «забирає» гадання (`updateMany` з умовою на статус → `streaming`), щоб дві вкладки не генерували його двічі. Друга вкладка в цей час чекає результату через `waitForOther()`;
+- інакше атомарно «забирає» гадання (`updateMany` з умовою на статус → `streaming`, `claimedAt = now`), щоб дві вкладки не генерували його двічі. Друга вкладка в цей час чекає результату через `waitForOther()`. Якщо захоплення старше 2 хв (процес, що генерував, найімовірніше впав), його можна перехопити; вік рахується від `claimedAt`, а не від `createdAt`, інакше повтор давнього невдалого гадання перехопила б друга вкладка посеред генерації;
 - `AiService.interpret()` (async-генератор) віддає шматки тексту, і кожен іде клієнту як подія `{type:'delta', text}`;
 - в кінці `parseInterpretation()` розбирає текст, у БД зберігаються `interpretation` і `summary` зі статусом `done`, а клієнт отримує `{type:'done', reading}`;
 - якщо сталася помилка, статус стає `failed` і йде подія `{type:'error'}`. Повторний запит до `/stream` пробує ще раз.
 - Генерація не зупиняється, якщо клієнт закрив вкладку: гадання все одно збережеться в історії.
 
-**Уточнююче питання.** `POST /api/readings/:id/follow-ups {question}` → `ReadingsService.followUp`: створює `Reading` з `parentId` (завжди кореневе гадання, тож гілка пласка), `spreadType = CLARIFY` і однією картою, якої ще немає на столі (`drawCards(1, rng, exclude)`). Не більше `MAX_FOLLOW_UPS` на гадання, рахується в денний ліміт. Стрім той самий (`/stream`); для уточнення `followUpContext()` додає в промпт попереднє питання, карти, відповідь і попередні уточнення. `GET /readings/:id` повертає кореневе гадання з `followUps`, а історія (`GET /readings`) показує лише кореневі.
+**Уточнююче питання.** `POST /api/readings/:id/follow-ups {question}` → `ReadingsService.followUp`: створює `Reading` з `parentId` (завжди кореневе гадання, тож гілка пласка), `spreadType = CLARIFY` і однією картою, якої ще немає на столі (`drawCards(1, rng, exclude)`). Не більше `MAX_FOLLOW_UPS` на гадання, рахується в денний ліміт; усі перевірки й вставка — під тим самим блокуванням користувача, що й у `create`. Стрім той самий (`/stream`); для уточнення `followUpContext()` додає в промпт попереднє питання, карти, відповідь і попередні уточнення. `GET /readings/:id` повертає кореневе гадання з `followUps`, а історія (`GET /readings`) показує лише кореневі.
 
 **Мова.** `common/i18n.ts`: middleware кладе мову з cookie `lang` в `AsyncLocalStorage`, а `tr(uk, en)` читає її будь-де в межах запиту (сервіси, guard, повідомлення `class-validator` через `message: () => tr(...)`). Гадання зберігає `lang` (з тіла запиту або cookie); промпт (`systemPrompt(lang)`, `buildUserPrompt(..., lang)`) і повідомлення про помилки тлумачення беруть мову гадання.
 
@@ -145,8 +145,8 @@ Prisma 7 підключається до Postgres через драйвер-ад
 | Файл | Роль |
 |---|---|
 | `next.config.ts` | **Проксі** `/api/:path*` → `API_URL` (Nest). Завдяки цьому браузер бачить один домен: cookie first-party, CORS не потрібен. Також заголовок `X-Robots-Tag: noindex`. `compress: false`, щоб не буферизувати SSE. |
-| `src/middleware.ts` | Ворота: без cookie `sess` будь-яка сторінка редіректить на `/login`. Публічні сторінки: `/login` і `/invite/*`. |
-| `src/app/layout.tsx` | Кореневий layout: шрифти з кирилицею (Forum для заголовків, Cormorant Garamond для тексту), фон `Starfield`, `Providers` (MotionConfig з повагою до `prefers-reduced-motion`). |
+| `src/middleware.ts` | Ворота: без cookie `sess` будь-яка сторінка редіректить на `/login`. Публічні сторінки: `/login`, `/register`, `/invite/*`, `/privacy`, `/terms`, `/s/*`. Це лише UX-ворота; справжня перевірка доступу — `AuthGuard` в API. |
+| `src/app/layout.tsx` | Кореневий layout: шрифти з кирилицею (Forum для заголовків, Lora для тексту; обидва з `@fontsource`, без мережі під час збірки), фон `Starfield`, `Providers` (MotionConfig з повагою до `prefers-reduced-motion`). |
 | `src/app/globals.css` | Дизайн-токени (кольори, шрифти через `@theme` Tailwind 4), класи `.panel`, `.btn-gold`, `.field`, `.ornament`, ефект «фольги» `.card-foil`. |
 | `src/lib/i18n.tsx`, `i18n-core.ts`, `i18n-server.ts` | Мова інтерфейсу: `I18nProvider` + `useI18n()` → `{lang, tr, setLang}` для клієнта, `getTr()` для серверних компонентів, `pick()`/`quote()` для будь-якого коду. Рядки пишуться поруч із кодом: `tr('укр', 'eng')`. Вибір зберігається в cookie `lang`; `src/middleware.ts` ставить її на першому візиті з `Accept-Language`. Перемикач — `components/LangSwitch.tsx` (меню, налаштування, сторінки входу і юридичні). |
 | `src/lib/api.ts` | `api<T>(path, {json})`: fetch-обгортка. На 401 один раз викликає `/auth/refresh` (паралельні запити ділять один refresh) і повторює запит; якщо refresh не вдався, веде на `/login`. |
@@ -257,6 +257,7 @@ QuestionInput ─ask()─► Oracle: phase=shuffling
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Cloudflare Turnstile для реєстрації та входу. |
 | `SENTRY_DSN` | Необов'язково: звіти про збої в Sentry (без тіл запитів, cookie і заголовків). |
 | `PORT` | Порт API. |
+| `TRUST_PROXY` | Скільки проксі-хопів довіряти (`2`) або список підмереж. Порожньо = довіряти всьому ланцюжку. Див. `/api/health/ip`. |
 | `APP_URL` | Для скрипта інвайтів. |
 
 **`apps/web/.env.local`**
@@ -270,5 +271,5 @@ QuestionInput ─ask()─► Oracle: phase=shuffling
 ## 7. Деплой (коротко)
 
 - Vercel (`apps/web`) з `API_URL` → Render (`render.yaml`: збірка, `prisma migrate deploy`, старт `node apps/api/dist/main.js`) → Neon.
-- cron-job.org кожні 10 хв пінгує `/api/health`, щоб безкоштовний Render не засинав. `/api/health` навмисно не звертається до БД, інакше Neon не засинав би і витрачав безкоштовні CU-години; для перевірки бази є `/api/health/db`.
+- cron-job.org кожні 10 хв пінгує `/api/health`, щоб безкоштовний Render не засинав. `/api/health` навмисно не звертається до БД, інакше Neon не засинав би і витрачав безкоштовні CU-години; для перевірки бази є `/api/health/db`. `/api/health/ip` (лише ADMIN) показує, яку IP-адресу бачить API, — для налаштування `TRUST_PROXY`.
 - Покроково: див. `README.md`.

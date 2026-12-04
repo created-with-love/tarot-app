@@ -13,3 +13,4 @@ test-results
 playwright-report
 apps/api/.claude/
 apps/api/.agents/
+apps/api/.windsurf/

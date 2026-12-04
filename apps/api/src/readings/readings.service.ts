@@ -18,11 +18,13 @@ import type { FollowUpContext } from '../ai/prompt';
 import { KeysService } from '../keys/keys.module';
 import { tr } from '../common/i18n';
 import { reportError } from '../common/monitoring';
-import type { Reading, ReadingCard } from '../generated/prisma/client';
+import type { Prisma, Reading, ReadingCard } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { drawCards } from './draw';
 
 const STALE_STREAM_MS = 2 * 60_000;
+
+type Tx = Prisma.TransactionClient;
 
 const PROVIDER_NAMES = { GEMINI: 'Gemini', OPENAI: 'OpenAI', ANTHROPIC: 'Claude' } as const;
 
@@ -100,10 +102,10 @@ export class ReadingsService {
   }
 
   /** How many readings the user has left in the last 24 hours. */
-  async usage(userId: string) {
+  async usage(userId: string, tx: Tx = this.prisma) {
     const own = await this.keys.ownKeyFor(userId);
     const since = new Date(Date.now() - 24 * 3600_000);
-    const used = await this.prisma.reading.count({ where: { userId, ownKey: !!own, createdAt: { gte: since } } });
+    const used = await tx.reading.count({ where: { userId, ownKey: !!own, createdAt: { gte: since } } });
     return {
       used,
       limit: own ? this.ownKeyLimit : this.guestLimit,
@@ -111,9 +113,21 @@ export class ReadingsService {
     };
   }
 
-  /** Throws 429 when the daily limit is reached; returns the active own key, if any. */
-  private async checkLimit(userId: string) {
-    const { used, limit, ownKey } = await this.usage(userId);
+  /**
+   * Runs `fn` while holding a per-user transaction-scoped advisory lock, so the
+   * "check the limit, then insert" sequence is atomic: parallel requests of one user
+   * queue up instead of all passing the check and exceeding the daily limit.
+   */
+  private withUserLock<T>(userId: string, fn: (tx: Tx) => Promise<T>): Promise<T> {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${userId}))`;
+      return fn(tx);
+    });
+  }
+
+  /** Throws 429 when the daily limit is reached; returns the active own key, if any. Call inside withUserLock. */
+  private async checkLimit(userId: string, tx: Tx) {
+    const { used, limit, ownKey } = await this.usage(userId, tx);
     if (used >= limit) {
       throw new HttpException(
         ownKey
@@ -129,19 +143,20 @@ export class ReadingsService {
   }
 
   async create(userId: string, question: string, spreadType: SpreadType, lang: Lang): Promise<ReadingDto> {
-    const ownKey = await this.checkLimit(userId);
-    const cards = drawCards(SPREADS[spreadType].positions.length);
-    const reading = await this.prisma.reading.create({
-      data: {
-        userId,
-        question: question.trim(),
-        spreadType,
-        lang,
-        ownKey: !!ownKey,
-        provider: ownKey?.provider ?? null,
-        cards: { create: cards },
-      },
-      include: { cards: true },
+    const reading = await this.withUserLock(userId, async (tx) => {
+      const ownKey = await this.checkLimit(userId, tx);
+      return tx.reading.create({
+        data: {
+          userId,
+          question: question.trim(),
+          spreadType,
+          lang,
+          ownKey: !!ownKey,
+          provider: ownKey?.provider ?? null,
+          cards: { create: drawCards(SPREADS[spreadType].positions.length) },
+        },
+        include: { cards: true },
+      });
     });
     return toDto(reading);
   }
@@ -153,9 +168,16 @@ export class ReadingsService {
   async followUp(userId: string, id: string, question: string): Promise<ReadingDto> {
     const target = await this.prisma.reading.findFirst({ where: { id, userId }, select: { id: true, parentId: true } });
     if (!target) throw new NotFoundException();
+    // Under the user lock: the follow-up count, the "previous one finished" rule and the
+    // daily limit are checked and the new reading inserted atomically.
+    const reading = await this.withUserLock(userId, (tx) => this.createFollowUp(tx, userId, target.parentId ?? target.id, question));
+    return toDto(reading);
+  }
+
+  private async createFollowUp(tx: Tx, userId: string, rootId: string, question: string) {
     // Follow-ups always hang off the root reading, so the thread stays flat.
-    const root = await this.prisma.reading.findUniqueOrThrow({
-      where: { id: target.parentId ?? target.id },
+    const root = await tx.reading.findUniqueOrThrow({
+      where: { id: rootId },
       include: { cards: true, followUps: { include: { cards: true } } },
     });
     if (root.status !== 'done') {
@@ -173,9 +195,9 @@ export class ReadingsService {
     if (root.followUps.some((f) => f.status !== 'done' && f.status !== 'failed')) {
       throw new HttpException(tr('Карти ще відповідають на попереднє уточнення', 'The cards are still answering the previous follow-up'), HttpStatus.CONFLICT);
     }
-    const ownKey = await this.checkLimit(userId);
+    const ownKey = await this.checkLimit(userId, tx);
     const onTable = [...root.cards, ...root.followUps.flatMap((f) => f.cards)].map((c) => c.cardId);
-    const reading = await this.prisma.reading.create({
+    return tx.reading.create({
       data: {
         userId,
         parentId: root.id,
@@ -188,7 +210,6 @@ export class ReadingsService {
       },
       include: { cards: true },
     });
-    return toDto(reading);
   }
 
   async list(userId: string, take = 50, cursor?: string): Promise<ReadingListItem[]> {
@@ -268,16 +289,22 @@ export class ReadingsService {
     if (!reading) return emit({ type: 'error', message: tr('Гадання не знайдено', 'Reading not found') });
     if (reading.status === 'done') return emit({ type: 'done', reading: toDto(reading) });
 
-    // Claim the reading so two tabs don't generate it twice.
+    // Claim the reading so two tabs don't generate it twice. A claim older than
+    // STALE_STREAM_MS is taken over (the process that held it most likely died).
+    // Staleness is measured from the claim, not from createdAt: a failed reading retried
+    // long after it was created must not be stolen by a second tab mid-generation.
+    const staleBefore = new Date(Date.now() - STALE_STREAM_MS);
     const { count } = await this.prisma.reading.updateMany({
       where: {
         id,
         OR: [
           { status: { in: ['pending', 'failed'] } },
-          { status: 'streaming', createdAt: { lt: new Date(Date.now() - STALE_STREAM_MS) } },
+          { status: 'streaming', claimedAt: { lt: staleBefore } },
+          // Claimed before the claimedAt column existed.
+          { status: 'streaming', claimedAt: null, createdAt: { lt: staleBefore } },
         ],
       },
-      data: { status: 'streaming' },
+      data: { status: 'streaming', claimedAt: new Date() },
     });
     if (!count) return this.waitForOther(userId, id, emit);
 

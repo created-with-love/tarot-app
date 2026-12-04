@@ -141,7 +141,10 @@ export function Oracle({ readingId }: { readingId?: string }) {
         {stage === 'idle' && (
           <motion.div
             key="idle"
-            className="flex flex-1 flex-col items-center justify-center gap-8 py-10"
+            // Anchored from the top, not `justify-center`: the question box grows as you type,
+            // and a centred block would shift the whole screen up half a line on every new line.
+            // The top offset places the block where centring would with an empty box.
+            className="flex flex-1 flex-col items-center gap-8 pb-10 pt-[max(2rem,calc(50dvh-18rem))] sm:pt-[max(2.5rem,calc(50dvh-15.5rem))]"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0, y: -20, transition: { duration: 0.4 } }}

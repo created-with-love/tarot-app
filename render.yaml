@@ -39,6 +39,9 @@ services:
         sync: false
       - key: TURNSTILE_SECRET_KEY
         sync: false
+      # Proxy hops in front of the API, e.g. "2" (Vercel → Render). Check /api/health/ip first.
+      - key: TRUST_PROXY
+        sync: false
       - key: SENTRY_DSN
         sync: false # optional error monitoring
       - key: APP_URL
