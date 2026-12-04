@@ -5,6 +5,7 @@ import cookieParser from 'cookie-parser';
 import { AppModule } from './app.module';
 import { initMonitoring, ReportingExceptionFilter } from './common/monitoring';
 import { langMiddleware } from './common/i18n';
+import { parseTrustProxy } from './common/trust-proxy';
 
 async function bootstrap() {
   initMonitoring();
@@ -12,7 +13,8 @@ async function bootstrap() {
   const { httpAdapter } = app.get(HttpAdapterHost);
   app.useGlobalFilters(new ReportingExceptionFilter(httpAdapter));
   // Requests arrive through the Next.js proxy (and Render's load balancer).
-  app.set('trust proxy', true);
+  // How many of those hops to trust decides req.ip, which the rate limiter keys on.
+  app.set('trust proxy', parseTrustProxy(process.env.TRUST_PROXY));
   app.setGlobalPrefix('api');
   app.use(cookieParser());
   app.use(langMiddleware);

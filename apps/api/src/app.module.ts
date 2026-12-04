@@ -1,10 +1,11 @@
-import { Controller, Get, Module } from '@nestjs/common';
+import { Controller, Get, Module, Req } from '@nestjs/common';
+import type { Request } from 'express';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AiModule } from './ai/ai.service';
 import { AuthModule } from './auth/auth.module';
-import { Public } from './common/decorators';
+import { AdminOnly, Public } from './common/decorators';
 import { InvitesModule } from './invites/invites.module';
 import { KeysModule } from './keys/keys.module';
 import { PrismaModule, PrismaService } from './prisma/prisma.service';
@@ -32,6 +33,16 @@ class HealthController {
   async db() {
     await this.prisma.$queryRaw`SELECT 1`;
     return { ok: true };
+  }
+
+  /**
+   * What the API takes for the caller's IP — to tune TRUST_PROXY. Open it through the
+   * site and compare `ip` with your real address; `ips` is the trusted chain.
+   */
+  @AdminOnly()
+  @Get('ip')
+  ip(@Req() req: Request) {
+    return { ip: req.ip, ips: req.ips, forwardedFor: req.headers['x-forwarded-for'] ?? null };
   }
 }
 
