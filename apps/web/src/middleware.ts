@@ -11,8 +11,29 @@ function detectLang(req: NextRequest) {
   return !first || first === 'uk' || first === 'ru' ? 'uk' : 'en';
 }
 
+/**
+ * Requests proxied to the API (the /api rewrite in next.config.ts).
+ *
+ * Vercel passes a client's own X-Forwarded-For through the rewrite unchanged, so the API
+ * would rate-limit by whatever IP the client claims. Replace it with the address Vercel
+ * itself saw (x-real-ip, which Vercel sets and clients can't override), and add the shared
+ * secret that lets the API tell our proxy from direct calls to its Render URL.
+ * The secret goes upstream only; it is never sent back to the browser.
+ */
+function forwardToApi(req: NextRequest) {
+  const headers = new Headers(req.headers);
+  const ip = req.headers.get('x-real-ip')?.trim();
+  if (ip) headers.set('x-forwarded-for', ip);
+  else headers.delete('x-forwarded-for');
+  const secret = process.env.PROXY_SECRET;
+  if (secret) headers.set('x-proxy-secret', secret);
+  else headers.delete('x-proxy-secret');
+  return NextResponse.next({ request: { headers } });
+}
+
 /** Without a session, every page shows the "invitation only" gate (login). */
 export function middleware(req: NextRequest) {
+  if (req.nextUrl.pathname.startsWith('/api/')) return forwardToApi(req);
   if (req.cookies.has(LANG_COOKIE)) return gate(req, NextResponse.next());
   // Pass the detected language on to this very request too, so the first render is already in it.
   const lang = detectLang(req);
@@ -38,5 +59,6 @@ function gate(req: NextRequest, next: NextResponse) {
 }
 
 export const config = {
-  matcher: ['/((?!api|_next|cards|favicon|icon|robots).*)'],
+  // /api is included only to fix up the headers proxied to the API (see forwardToApi).
+  matcher: ['/api/:path*', '/((?!api|_next|cards|favicon|icon|robots).*)'],
 };

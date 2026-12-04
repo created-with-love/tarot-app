@@ -11,7 +11,12 @@ const API_URL = process.env.API_URL ?? 'http://localhost:4000';
  */
 export const fetchSharedReading = cache(async (shareId: string): Promise<SharedReadingDto | null> => {
   if (!/^[\w-]{6,40}$/.test(shareId)) return null;
-  const res = await fetch(`${API_URL}/api/shared/${shareId}`, { cache: 'no-store' });
+  const secret = process.env.PROXY_SECRET;
+  const res = await fetch(`${API_URL}/api/shared/${shareId}`, {
+    cache: 'no-store',
+    // Server-to-server call: it skips the middleware, so add the proxy secret here.
+    headers: secret ? { 'x-proxy-secret': secret } : undefined,
+  });
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`Shared reading request failed: ${res.status}`);
   return (await res.json()) as SharedReadingDto;

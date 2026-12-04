@@ -39,8 +39,11 @@ services:
         sync: false
       - key: TURNSTILE_SECRET_KEY
         sync: false
-      # Proxy hops in front of the API, e.g. "2" (Vercel → Render). Check /api/health/ip first.
+      # Proxy hops in front of the API: client → Vercel → Cloudflare → Render = "4". See /api/health/ip.
       - key: TRUST_PROXY
+        sync: false
+      # The same value as PROXY_SECRET on Vercel; enables the gate that refuses direct calls.
+      - key: PROXY_SECRET
         sync: false
       - key: SENTRY_DSN
         sync: false # optional error monitoring

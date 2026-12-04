@@ -60,7 +60,8 @@ Prisma 7 підключається до Postgres через драйвер-ад
 - `setGlobalPrefix('api')`: усі маршрути починаються з `/api`;
 - `cookieParser()`: токени приходять у cookie;
 - глобальний `ValidationPipe`: DTO перевіряються декораторами `class-validator`, а зайві поля відхиляються;
-- `trust proxy` з `TRUST_PROXY` (`common/trust-proxy.ts`): скільки проксі-хопів довіряти. Від цього залежить `req.ip`, за яким рахує rate limit. Порожньо = довіряти всьому `X-Forwarded-For` (його може підробити клієнт); значення підбирається через `GET /api/health/ip` (лише ADMIN).
+- `trust proxy` з `TRUST_PROXY` (`common/trust-proxy.ts`): скільки проксі-хопів довіряти. Від цього залежить `req.ip`, за яким рахує rate limit. Порожньо = довіряти всьому `X-Forwarded-For` (його може підробити клієнт); значення підбирається через `GET /api/health/ip` (лише ADMIN). У продакшні: клієнт → Vercel → Cloudflare → Render, тобто `4`.
+- `proxyGate` (`common/proxy-gate.ts`): якщо задано `PROXY_SECRET`, API приймає лише запити з заголовком `x-proxy-secret` (його додає Next), крім `/api/health*`. Без цього будь-хто міг би звертатися на URL Render напряму з вигаданим `X-Forwarded-For` і обходити rate limit.
 
 **`src/app.module.ts`** — кореневий модуль. Він підключає `ConfigModule` (змінні з `.env`), `ThrottlerModule` (rate limit: 120 запитів на хвилину, для логіну й реєстрації окремо суворіше) і всі функціональні модулі. Тут же лежить `HealthController` (`GET /api/health`, його пінгує keep-alive).
 
@@ -145,7 +146,7 @@ Prisma 7 підключається до Postgres через драйвер-ад
 | Файл | Роль |
 |---|---|
 | `next.config.ts` | **Проксі** `/api/:path*` → `API_URL` (Nest). Завдяки цьому браузер бачить один домен: cookie first-party, CORS не потрібен. Також заголовок `X-Robots-Tag: noindex`. `compress: false`, щоб не буферизувати SSE. |
-| `src/middleware.ts` | Ворота: без cookie `sess` будь-яка сторінка редіректить на `/login`. Публічні сторінки: `/login`, `/register`, `/invite/*`, `/privacy`, `/terms`, `/s/*`. Це лише UX-ворота; справжня перевірка доступу — `AuthGuard` в API. |
+| `src/middleware.ts` | Ворота: без cookie `sess` будь-яка сторінка редіректить на `/login`. Публічні сторінки: `/login`, `/register`, `/invite/*`, `/privacy`, `/terms`, `/s/*`. Це лише UX-ворота; справжня перевірка доступу — `AuthGuard` в API. Для `/api/*` middleware лише виправляє заголовки до API: `X-Forwarded-For` = `x-real-ip` і `x-proxy-secret`. |
 | `src/app/layout.tsx` | Кореневий layout: шрифти з кирилицею (Forum для заголовків, Lora для тексту; обидва з `@fontsource`, без мережі під час збірки), фон `Starfield`, `Providers` (MotionConfig з повагою до `prefers-reduced-motion`). |
 | `src/app/globals.css` | Дизайн-токени (кольори, шрифти через `@theme` Tailwind 4), класи `.panel`, `.btn-gold`, `.field`, `.ornament`, ефект «фольги» `.card-foil`. |
 | `src/lib/i18n.tsx`, `i18n-core.ts`, `i18n-server.ts` | Мова інтерфейсу: `I18nProvider` + `useI18n()` → `{lang, tr, setLang}` для клієнта, `getTr()` для серверних компонентів, `pick()`/`quote()` для будь-якого коду. Рядки пишуться поруч із кодом: `tr('укр', 'eng')`. Вибір зберігається в cookie `lang`; `src/middleware.ts` ставить її на першому візиті з `Accept-Language`. Перемикач — `components/LangSwitch.tsx` (меню, налаштування, сторінки входу і юридичні). |
@@ -257,7 +258,8 @@ QuestionInput ─ask()─► Oracle: phase=shuffling
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Cloudflare Turnstile для реєстрації та входу. |
 | `SENTRY_DSN` | Необов'язково: звіти про збої в Sentry (без тіл запитів, cookie і заголовків). |
 | `PORT` | Порт API. |
-| `TRUST_PROXY` | Скільки проксі-хопів довіряти (`2`) або список підмереж. Порожньо = довіряти всьому ланцюжку. Див. `/api/health/ip`. |
+| `TRUST_PROXY` | Скільки проксі-хопів довіряти (у продакшні `4`) або список підмереж. Порожньо = довіряти всьому ланцюжку. Див. `/api/health/ip`. |
+| `PROXY_SECRET` | Спільний секрет із Vercel. Якщо задано, API відхиляє запити не через сайт. Порожньо = вимкнено. |
 | `APP_URL` | Для скрипта інвайтів. |
 
 **`apps/web/.env.local`**
@@ -265,6 +267,7 @@ QuestionInput ─ask()─► Oracle: phase=shuffling
 | Змінна | Призначення |
 |---|---|
 | `API_URL` | Куди Next проксує `/api`. |
+| `PROXY_SECRET` | Те саме значення, що на Render. Middleware додає його до запитів `/api`, а `X-Forwarded-For` замінює на `x-real-ip` від Vercel: сам Vercel пропускає клієнтський `X-Forwarded-For` без змін. |
 | `NEXT_PUBLIC_CONTACT_EMAIL` | Контакт на сторінках «Конфіденційність» і «Умови». |
 | `NEXT_PUBLIC_SENTRY_DSN` | Необов'язково: звіти про збої в браузері. |
 
