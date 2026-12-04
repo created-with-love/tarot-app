@@ -134,7 +134,7 @@ Cards are drawn **on the server** with a partial Fisher–Yates shuffle over `cr
 
 | Layer | Tooling | What is covered |
 |---|---|---|
-| Unit (32) | Jest | Card draw (uniqueness, distribution, bounds), interpretation parser (strict, markdown-wrapped, partial and untagged output), AI orchestration (retry/backoff, 429 skip, 404 fallback, first-chunk timeout, no retry after streaming starts, model discovery, own-key errors), AES-GCM round-trip / tamper / wrong-secret |
+| Unit (47) | Jest | Card draw (uniqueness, distribution, bounds), interpretation parser (strict, markdown-wrapped, partial and untagged output), AI orchestration (retry/backoff, 429 skip, 404 fallback, first-chunk timeout, no retry after streaming starts, model discovery, own-key errors), AES-GCM round-trip / tamper / wrong-secret |
 | E2E | Playwright, desktop + Pixel 7 | Invite → onboarding → reading with animation → history → reopen; open sign-up → daily limit → invalid own key → account deletion; saving and deleting an own key verified directly in the database |
 
 ```bash
