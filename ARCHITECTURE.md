@@ -54,38 +54,70 @@ Prisma 7 підключається до Postgres через драйвер-ад
 
 ## 3. Бекенд: NestJS (`apps/api`)
 
+### Структура `src/`
+
+```
+src/
+├── main.ts                    bootstrap: middleware, глобальні pipe/filter, порт
+├── app.module.ts              кореневий модуль: конфіг, rate limit, підключення модулів
+├── config/
+│   └── env.validation.ts      перевірка змінних середовища на старті (+ дефолти чисел)
+├── infrastructure/            адаптери до зовнішнього світу, без бізнес-логіки
+│   ├── database/              PrismaModule, PrismaService, тип Tx (клієнт усередині транзакції)
+│   └── monitoring/            Sentry: initMonitoring/reportError, ReportingExceptionFilter
+├── common/                    наскрізні HTTP-утиліти, не прив'язані до жодного модуля
+│   ├── http/                  proxy-gate.middleware.ts, trust-proxy.ts
+│   └── i18n.ts                мова запиту (AsyncLocalStorage) і tr(uk, en)
+├── modules/                   функціональні модулі, по одному на домен
+│   ├── auth/                  вхід/реєстрація, JWT, guard, декоратори доступу
+│   ├── users/                 профіль, видалення акаунта
+│   ├── invites/               запрошення
+│   ├── keys/                  власні ключі AI (шифрування — secret-box.ts)
+│   ├── ai/                    тлумачення: AiService + адаптери провайдерів
+│   ├── readings/              гадання: створення, ліміти, генерація (SSE), «поділитися»
+│   └── health/                health-check для keep-alive і діагностики
+└── generated/prisma/          клієнт Prisma (генерується, у .gitignore)
+```
+
+Домовленості, яких дотримується код:
+
+- **Один клас — один файл**, назва за роллю: `*.module.ts`, `*.controller.ts`, `*.service.ts`, `*.guard.ts`, `*.decorator.ts`, `*.middleware.ts`, `*.filter.ts`, `*.mapper.ts`, `*.adapter.ts`, DTO у `dto/*.dto.ts`, тести поруч як `*.spec.ts`.
+- **Контролер — лише HTTP:** розбирає запит (DTO, параметри, cookie) і викликає сервіс. Бізнес-правила, транзакції та тексти помилок живуть у сервісах.
+- **Мапери** (`users.mapper.ts`, `readings.mapper.ts`) перетворюють рядки БД на публічні DTO з `@tarot/shared`. Сутність Prisma ніколи не віддається назовні як є.
+- **Залежності між модулями явні:** модуль імпортує той, чий сервіс використовує (`ReadingsModule` → `AiModule`, `KeysModule`), а експортує лише те, що потрібно іншим. Глобальні тільки `ConfigModule` і `PrismaModule`.
+- **Конфіг лише через `ConfigService`**, провалідований на старті (`config/env.validation.ts`). Без обов'язкових змінних або з невалідним числом застосунок не стартує й показує зрозумілу помилку. `process.env` напряму читають тільки Sentry (він ініціалізується до Nest) і cookie-хелпер (`NODE_ENV`).
+
 ### Точка входу
 
 **`src/main.ts`** створює застосунок з такими налаштуваннями:
 - `setGlobalPrefix('api')`: усі маршрути починаються з `/api`;
 - `cookieParser()`: токени приходять у cookie;
 - глобальний `ValidationPipe`: DTO перевіряються декораторами `class-validator`, а зайві поля відхиляються;
-- `trust proxy` з `TRUST_PROXY` (`common/trust-proxy.ts`): скільки проксі-хопів довіряти. Від цього залежить `req.ip`, за яким рахує rate limit. Порожньо = довіряти всьому `X-Forwarded-For` (його може підробити клієнт); значення підбирається через `GET /api/health/ip` (лише ADMIN). У продакшні: клієнт → Vercel → Cloudflare → Render, тобто `4`.
-- `proxyGate` (`common/proxy-gate.ts`): якщо задано `PROXY_SECRET`, API приймає лише запити з заголовком `x-proxy-secret` (його додає Next), крім `/api/health*`. Без цього будь-хто міг би звертатися на URL Render напряму з вигаданим `X-Forwarded-For` і обходити rate limit.
+- `trust proxy` з `TRUST_PROXY` (`common/http/trust-proxy.ts`): скільки проксі-хопів довіряти. Від цього залежить `req.ip`, за яким рахує rate limit. Порожньо = довіряти всьому `X-Forwarded-For` (його може підробити клієнт); значення підбирається через `GET /api/health/ip` (лише ADMIN). У продакшні: клієнт → Vercel → Cloudflare → Render, тобто `4`.
+- `proxyGate` (`common/http/proxy-gate.middleware.ts`): якщо задано `PROXY_SECRET`, API приймає лише запити з заголовком `x-proxy-secret` (його додає Next), крім `/api/health*`. Без цього будь-хто міг би звертатися на URL Render напряму з вигаданим `X-Forwarded-For` і обходити rate limit.
 
-**`src/app.module.ts`** — кореневий модуль. Він підключає `ConfigModule` (змінні з `.env`), `ThrottlerModule` (rate limit: 120 запитів на хвилину, для логіну й реєстрації окремо суворіше) і всі функціональні модулі. Тут же лежить `HealthController` (`GET /api/health`, його пінгує keep-alive).
+**`src/app.module.ts`** — кореневий модуль. Він підключає `ConfigModule` (змінні з `.env`, перевірені `validateEnv`), `ThrottlerModule` (rate limit: 120 запитів на хвилину, для логіну й реєстрації окремо суворіше), `PrismaModule` і всі функціональні модулі.
 
 ### Модулі
 
-| Папка | Ключові файли | Що робить |
+| Модуль | Ключові файли | Що робить |
 |---|---|---|
-| `prisma/` | `prisma.service.ts` | `PrismaService` (клієнт БД) як глобальний провайдер: його можна інжектити в будь-який сервіс. |
-| `auth/` | `auth.controller.ts`, `auth.service.ts`, `auth.guard.ts`, `cookies.ts`, `auth.dto.ts` | Реєстрація, вхід, оновлення токенів, вихід. Глобальний guard. |
+| `auth/` | `auth.controller.ts`, `auth.service.ts`, `tokens.service.ts`, `google-identity.service.ts`, `turnstile.service.ts`, `password.ts`, `guards/auth.guard.ts`, `decorators/*`, `auth-cookies.ts`, `auth.constants.ts` | Реєстрація, вхід (пароль і Google), оновлення токенів, вихід. Глобальний guard; `@Public()`, `@AdminOnly()`, `@CurrentUser()`. |
 | `invites/` | `invites.service.ts`, `invites.controller.ts` | Перевірка і «витрачання» запрошень, створення запрошень (лише ADMIN). |
-| `users/` | `users.module.ts` | `GET/PATCH /api/users/me`: профіль, дата народження, позначка «онбординг пройдено». `DELETE /api/users/me`: видалення акаунта (підтвердження email). |
-| `readings/` | `readings.controller.ts`, `readings.service.ts`, `draw.ts` | Створення гадання, історія, SSE-стрім тлумачення. |
-| `ai/` | `ai.service.ts`, `prompt.ts`, `providers/{gemini,openai,anthropic}.ts` | Тлумачення через спільний ключ Gemini або власний ключ користувача (Gemini / OpenAI / Claude); повтори, запасні моделі, мок без ключа. |
-| `keys/` | `keys.module.ts` | Власні ключі AI: перевірка (список моделей), шифроване збереження, вибір моделі та активного провайдера. |
-| `common/` | `decorators.ts`, `crypto.ts` | `@Public()`, `@AdminOnly()`, `@CurrentUser()`; `SecretBox` (AES-256-GCM для ключів). |
+| `users/` | `users.controller.ts`, `users.service.ts`, `users.mapper.ts` | `GET/PATCH /api/users/me`: профіль, дата народження, позначка «онбординг пройдено». `DELETE /api/users/me`: видалення акаунта (підтвердження email). |
+| `readings/` | `readings.service.ts` (створення, уточнення, історія), `reading-limits.service.ts` (денні ліміти + advisory lock), `reading-generation.service.ts` (генерація й SSE), `reading-sharing.service.ts` (публічні посилання), `readings.mapper.ts`, `draw-cards.ts` | Гадання від витягування карт до збереженого тлумачення. |
+| `ai/` | `ai.service.ts`, `ai.errors.ts`, `prompt.ts`, `mock-interpretation.ts`, `providers/*.adapter.ts`, `providers/provider-errors.ts` | Тлумачення через спільний ключ Gemini або власний ключ користувача (Gemini / OpenAI / Claude); повтори, запасні моделі, мок без ключа. |
+| `keys/` | `keys.controller.ts`, `keys.service.ts`, `secret-box.ts` | Власні ключі AI: перевірка (список моделей), шифроване збереження (`SecretBox`, AES-256-GCM), вибір моделі та активного провайдера. |
+| `health/` | `health.controller.ts` | `GET /api/health` (його пінгує keep-alive), `/health/db`, `/health/ip` (лише ADMIN). |
 
 ### Автентифікація (як це працює)
 
 1. **Реєстрація:** `POST /api/auth/register` (`AuthService.register`). В одній транзакції БД перевіряється, що email вільний, потім викликається `InvitesService.consume()`. Він атомарно робить `usedCount + 1` лише за умови `usedCount < maxUses`, тож два паралельні запити не використають одноразове запрошення двічі. Після цього створюється `User`.
-2. Після реєстрації чи входу сервер ставить **три cookie** (`auth/cookies.ts`), усі httpOnly:
+2. Після реєстрації чи входу сервер ставить **три cookie** (`auth/auth-cookies.ts`, назви й TTL — в `auth/auth.constants.ts`), усі httpOnly:
    - `at`: access JWT на 15 хвилин, path `/`;
    - `rt`: refresh JWT на 30 днів, path `/api/auth` (браузер шле його лише на auth-ендпоінти);
    - `sess=1`: несекретний маркер, по якому Next middleware розуміє, що сесія є.
-3. **`AuthGuard`** (`auth.guard.ts`) зареєстровано глобально через `APP_GUARD`, тобто він захищає всі маршрути, крім позначених `@Public()`. Guard перевіряє JWT із cookie `at` і кладе `{id, role}` у `req.user`, а `@CurrentUser()` дістає його в контролері. Якщо в маршруту є `@AdminOnly()`, guard додатково перевіряє роль.
+3. **`AuthGuard`** (`auth/guards/auth.guard.ts`) зареєстровано глобально через `APP_GUARD`, тобто він захищає всі маршрути, крім позначених `@Public()`. Guard перевіряє JWT із cookie `at` (через `TokensService`) і кладе `{id, role}` у `req.user`, а `@CurrentUser()` дістає його в контролері. Якщо в маршруту є `@AdminOnly()`, guard додатково перевіряє роль.
 4. **Оновлення:** `POST /api/auth/refresh` перевіряє `rt` і `tokenVersion` користувача, після чого видає нову пару токенів.
 5. `POST /api/auth/logout` чистить cookie. `logout-all` збільшує `tokenVersion`, і всі старі refresh-токени стають недійсними.
 
@@ -109,7 +141,7 @@ Prisma 7 підключається до Postgres через драйвер-ад
 
 **Крок 1. Створення.** `POST /api/readings {question, spreadType}` → `ReadingsService.create`:
 - перевіряє денний ліміт (`DAILY_READING_LIMIT`, гадань за останні 24 години). Перевірка і вставка йдуть в одній транзакції під `pg_advisory_xact_lock(hashtext(userId))`, тож паралельні запити одного користувача стають у чергу й не перевищать ліміт;
-- `drawCards(n)` із `draw.ts`: частковий алгоритм Фішера–Єйтса на `crypto.randomInt`, кожна карта перевернута з імовірністю 50%;
+- `drawCards(n)` із `readings/draw-cards.ts`: частковий алгоритм Фішера–Єйтса на `crypto.randomInt`, кожна карта перевернута з імовірністю 50%;
 - зберігає `Reading` (status `pending`) з картами й повертає `ReadingDto`. Карти вже відомі, а тлумачення ще немає.
 
 **Крок 2. Тлумачення (SSE).** `GET /api/readings/:id/stream` (декоратор `@Sse`, Server-Sent Events) → `ReadingsService.stream`:
@@ -129,8 +161,8 @@ Prisma 7 підключається до Postgres через драйвер-ад
 ### AI (`ai/`)
 
 - `prompt.ts`: `SYSTEM_PROMPT` задає роль таролога, українську мову, обмеження (без медичних, юридичних і фінансових вердиктів) і суворий формат із тегами. `buildUserPrompt()` збирає питання, розклад, карти з позиціями й орієнтацією, базові значення з `deck.ts`, ім'я та знак зодіаку.
-- `ai.service.ts` + `providers/*`: адаптери з одним інтерфейсом (`stream`, `listModels`, `classify`) для Gemini (`@google/genai`), OpenAI (`openai`, chat completions) і Claude (`@anthropic-ai/sdk`, `messages.stream`, effort `low`). Для Gemini: `generateContentStream` (модель із `GEMINI_MODEL`, за замовчуванням `gemini-3.8-flash`; для моделей 2.x вимикається thinking через `thinkingBudget: 0`, для 3.x+ ставиться `thinkingLevel: LOW`, бо `MINIMAL` модель 3.8-flash відхиляє). **Без `GEMINI_API_KEY`** працює мок: збирає текст у тому ж форматі зі значень карт, тож усе можна розробляти офлайн.
-- **Стійкість до збоїв Gemini.** Поки клієнту ще не відправлено жодного шматка тексту: 500/503/504 повторюються з паузою 1 → 2,5 с; 429 (вичерпана квота моделі) і 404 одразу ведуть до наступної моделі; якщо модель за 20 с не надіслала першого шматка, запит переривається і пробується наступна. Порядок моделей: `GEMINI_MODEL`, потім `GEMINI_FALLBACK_MODELS` або автоматично знайдені для ключа (лог `Gemini model order`). На 400 через `thinkingConfig` запит повторюється без нього. Коли не вийшло ніде, кидається `AiBusyError`, і користувач бачить «карти перевантажені, спробуйте за хвилину». Тести: `ai.service.spec.ts`.
+- `ai.service.ts` + `providers/*.adapter.ts`: адаптери з одним інтерфейсом (`provider-adapter.ts`: `stream`, `listModels`, `classify`) для Gemini (`@google/genai`), OpenAI (`openai`, chat completions) і Claude (`@anthropic-ai/sdk`, `messages.stream`, effort `low`). Для Gemini: `generateContentStream` (модель із `GEMINI_MODEL`, за замовчуванням `gemini-3.8-flash`; для моделей 2.x вимикається thinking через `thinkingBudget: 0`, для 3.x+ ставиться `thinkingLevel: LOW`, бо `MINIMAL` модель 3.8-flash відхиляє). **Без `GEMINI_API_KEY`** працює мок (`mock-interpretation.ts`): збирає текст у тому ж форматі зі значень карт, тож усе можна розробляти офлайн.
+- **Стійкість до збоїв Gemini.** Поки клієнту ще не відправлено жодного шматка тексту: 500/503/504 повторюються з паузою 1 → 2,5 с; 429 (вичерпана квота моделі) і 404 одразу ведуть до наступної моделі; якщо модель за 20 с не надіслала першого шматка, запит переривається і пробується наступна. Порядок моделей: `GEMINI_MODEL`, потім `GEMINI_FALLBACK_MODELS` або автоматично знайдені для ключа (лог `Gemini model order`). На 400 через `thinkingConfig` запит повторюється без нього (адаптери з `canDisableThinking`, зараз лише Gemini). Коли не вийшло ніде, кидається `AiBusyError`, і користувач бачить «карти перевантажені, спробуйте за хвилину». Тести: `ai.service.spec.ts`.
 
 ### Допоміжне
 
