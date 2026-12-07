@@ -11,7 +11,7 @@
     "node": ">=22"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.1"
+    "@playwright/test": "^1.65.2"
   },
   "packageManager": "pnpm@12.21.0"
 }
