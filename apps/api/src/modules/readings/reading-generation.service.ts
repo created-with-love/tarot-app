@@ -67,8 +67,15 @@ export class ReadingGenerationService {
       }
       const parsed = parseInterpretation(raw);
       if (!parsed.answer) {
-        throw new Error(`Model response missing answer section; raw head: ${JSON.stringify(raw.slice(0, 300))}`);
+        // Head and tail: the head shows what the model started on, the tail where it stopped.
+        throw new Error(
+          `Model response missing answer section (${raw.length} chars); ` +
+            `head: ${JSON.stringify(raw.slice(0, 300))}; tail: ${JSON.stringify(raw.slice(-300))}`,
+        );
       }
+      // Keep only blocks for cards that are actually on the table (a model may also
+      // re-read the earlier spread of a follow-up as extra [2], [3]…).
+      const cards = parsed.cards.filter((c) => c.position >= 0 && c.position < dto.cards.length);
 
       const saved = await this.prisma.reading.update({
         where: { id },
@@ -77,7 +84,7 @@ export class ReadingGenerationService {
           provider: served.provider ?? null,
           model: served.model ?? null,
           summary: parsed.summary || reading.question.slice(0, 60),
-          interpretation: { cards: parsed.cards, answer: parsed.answer },
+          interpretation: { cards, answer: parsed.answer },
         },
         include: { cards: true },
       });

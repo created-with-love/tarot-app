@@ -1,4 +1,5 @@
-import { GoogleGenAI, ThinkingLevel, type ThinkingConfig } from '@google/genai';
+import { Logger } from '@nestjs/common';
+import { FinishReason, GoogleGenAI, ThinkingLevel, type ThinkingConfig } from '@google/genai';
 import { versionOf } from './model-version';
 import type { AiErrorKind, AiProviderAdapter, StreamArgs } from './provider-adapter';
 import { classifyByStatus, statusOf } from './provider-errors';
@@ -30,6 +31,7 @@ export class GeminiAdapter implements AiProviderAdapter {
   readonly label = 'Google Gemini';
   /** Some models reject thinkingConfig with a 400; AiService then retries without it. */
   readonly canDisableThinking = true;
+  private readonly log = new Logger(GeminiAdapter.name);
   /** SDK clients are reused per key; capped so a stream of distinct user keys can't grow it forever. */
   private readonly clients = new Map<string, GoogleGenAI>();
 
@@ -54,8 +56,15 @@ export class GeminiAdapter implements AiProviderAdapter {
         ...(thinking && { thinkingConfig: geminiThinking(model) }),
       },
     });
+    let finishReason: FinishReason | undefined;
     for await (const chunk of stream) {
+      finishReason = chunk.candidates?.[0]?.finishReason ?? finishReason;
       if (chunk.text) yield chunk.text;
+    }
+    // Thinking tokens count toward maxOutputTokens, so a long prompt can cut the visible text short.
+    // The caller then sees a reply without its [ANSWER] section; this line says why.
+    if (finishReason && finishReason !== FinishReason.STOP) {
+      this.log.warn(`${model}: stopped early (finishReason ${finishReason})`);
     }
   }
 
