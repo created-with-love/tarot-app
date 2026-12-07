@@ -23,7 +23,9 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - name: Type-check API
-        run: pnpm --filter api exec tsc --noEmit -p tsconfig.json
+        run: pnpm --filter api typecheck
+      - name: Lint API
+        run: pnpm --filter api lint
       - name: Unit tests
         run: pnpm --filter api test
       - name: Type-check web

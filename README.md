@@ -175,10 +175,15 @@ Every environment variable is documented in [`apps/api/.env.example`](./apps/api
 ```
 apps/
   api/                 NestJS
-    src/ai/            AiService + providers/{gemini,openai,anthropic}.ts
-    src/auth/          JWT cookies, guard, Google, Turnstile
-    src/keys/          own-key validation & encrypted storage
-    src/readings/      draw, SSE stream, quotas
+    src/config/        env validation (fails fast on a bad environment)
+    src/infrastructure/ database (Prisma) · monitoring (Sentry)
+    src/common/        cross-cutting HTTP: proxy gate, trust proxy, i18n
+    src/modules/       one folder per domain:
+      auth/            JWT cookies, guard, Google, Turnstile
+      readings/        draw, daily limits, SSE generation, sharing
+      ai/              AiService + providers/{gemini,openai,anthropic}.adapter.ts
+      keys/            own-key validation & encrypted storage
+      users/ invites/ health/
     prisma/            schema + migrations
   web/                 Next.js
     src/app/           (auth) · (main) · (legal) route groups

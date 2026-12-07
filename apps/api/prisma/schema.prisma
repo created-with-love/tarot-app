@@ -108,7 +108,7 @@ model ReadingCard {
   @@unique([readingId, position])
 }
 
-/// A user's own AI provider key, encrypted at rest (AES-256-GCM, see common/crypto.ts).
+/// A user's own AI provider key, encrypted at rest (AES-256-GCM, see src/modules/keys/secret-box.ts).
 model ApiKey {
   id        String     @id @default(cuid())
   user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
