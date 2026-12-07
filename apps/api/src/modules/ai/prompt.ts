@@ -82,6 +82,36 @@ function cardLine(d: DrawnCard, spreadType: SpreadType, lang: Lang, index = d.po
   } — ключові значення: ${cardMeaning(card, d.reversed, 'uk')}`;
 }
 
+/**
+ * A card of the earlier spread, given as context. Deliberately not numbered like the cards
+ * to interpret: when it was ("1. Position …"), models re-read the whole earlier spread as
+ * [1]…[3] and ran out of output before the [ANSWER] section.
+ */
+function earlierCardLine(d: DrawnCard, spreadType: SpreadType, lang: Lang) {
+  const card = getCard(d.cardId)!;
+  const pos = SPREADS[spreadType].positions[d.position];
+  return lang === 'en'
+    ? `- (already read) “${pos.name.en}”: ${card.nameEn}${d.reversed ? ', reversed' : ''}`
+    : `- (вже витлумачено) «${pos.name.uk}»: ${card.name}${d.reversed ? ', перевернута' : ''}`;
+}
+
+/** Restates the expected tags at the end of the prompt, where models weigh instructions most. */
+function formatReminder(count: number, lang: Lang, followUp: boolean): string {
+  const blocks = count === 1 ? '[1]' : `[1]…[${count}]`;
+  if (lang === 'en') {
+    return (
+      `Answer format: ${count === 1 ? 'one card block' : `${count} card blocks`} ${blocks} — ` +
+      `${followUp ? 'only about the new card, not the earlier ones' : 'one per card above'}; ` +
+      `then ${ANSWER_TAG_EN} and ${SUMMARY_TAG_EN}. Both tags are required.`
+    );
+  }
+  return (
+    `Формат відповіді: ${count === 1 ? 'один блок карти' : 'блоки карт'} ${blocks} — ` +
+    `${followUp ? 'лише про нову карту, не про попередні' : 'по одному на кожну карту вище'}; ` +
+    `далі ${ANSWER_TAG} і ${SUMMARY_TAG}. Обидва теги обов'язкові.`
+  );
+}
+
 function contextLines(ctx: FollowUpContext, lang: Lang): string[] {
   const en = lang === 'en';
   const spread = SPREADS[ctx.spreadType];
@@ -91,7 +121,7 @@ function contextLines(ctx: FollowUpContext, lang: Lang): string[] {
       : 'Це уточнююче питання до попереднього гадання. Для нього витягнуто одну додаткову карту.',
     en ? `Earlier question: “${ctx.question}”` : `Попереднє питання: «${ctx.question}»`,
     `${en ? 'Earlier spread' : 'Попередній розклад'}: ${spread.title[lang]}`,
-    ...ctx.cards.map((c) => cardLine(c, ctx.spreadType, lang)),
+    ...ctx.cards.map((c) => earlierCardLine(c, ctx.spreadType, lang)),
     `${en ? 'Earlier answer' : 'Попередня відповідь'}: ${ctx.answer}`,
   ];
   ctx.previous.forEach((p, i) => {
@@ -135,6 +165,8 @@ export function buildUserPrompt(
     about.length ? `${en ? 'About the person' : 'Про людину'}: ${about.join('; ')}` : '',
     en ? 'Cards:' : 'Карти:',
     ...cards.map((d) => cardLine(d, spreadType, lang)),
+    '',
+    formatReminder(cards.length, lang, !!context),
   ]
     .filter((l, i, all) => l !== '' || (i > 0 && all[i - 1] !== ''))
     .join('\n');
