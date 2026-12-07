@@ -10,6 +10,6 @@
     "postinstall": "tsc -p tsconfig.json"
   },
   "devDependencies": {
-    "typescript": "^5.7.0"
+    "typescript": "^7.0.2"
   }
 }
