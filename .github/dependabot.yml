@@ -6,8 +6,20 @@ updates:
       interval: weekly
     open-pull-requests-limit: 5
     groups:
+      # Nest packages must move together: a lone @nestjs/platform-express 12 next to core 11 breaks the build.
+      nestjs:
+        patterns: ['@nestjs/*']
       minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      # Types follow the Node runtime (Render / CI), not the latest Node release.
+      - dependency-name: '@types/node'
+        update-types: [version-update:semver-major]
+      # ESLint 10 waits for eslint-config-next and its plugins (they peer on eslint <= 9).
+      - dependency-name: eslint
+        update-types: [version-update:semver-major]
+      - dependency-name: '@eslint/js'
+        update-types: [version-update:semver-major]
   - package-ecosystem: github-actions
     directory: /
     schedule:
