@@ -64,6 +64,8 @@ export interface ReadingListItem {
 /** Server-sent events emitted by POST /api/readings/:id/stream */
 export type ReadingStreamEvent =
   | { type: 'delta'; text: string }
+  /** The model broke off mid-text and generation starts over: drop the text received so far. */
+  | { type: 'reset' }
   | { type: 'done'; reading: ReadingDto }
   | { type: 'error'; message: string };
 

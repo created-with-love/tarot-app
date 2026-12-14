@@ -120,14 +120,66 @@ describe('AiService (app key)', () => {
     expect(await collect(svc.interpret(req))).toBe('ab');
   });
 
-  it('does not retry after text has started streaming', async () => {
-    const broken = async function* () {
-      yield 'part';
-      throw apiError(503);
+  describe('when a model fails after text has started streaming', () => {
+    /** Collects the text the client ends up with: a restart wipes what was shown so far. */
+    const collectWithRestarts = async (svc: AiService) => {
+      const state = { text: '', restarts: 0 };
+      const onRestart = () => {
+        state.text = '';
+        state.restarts++;
+      };
+      for await (const t of svc.interpret(req, undefined, {}, onRestart)) state.text += t;
+      return state;
     };
-    const { svc, gemini } = makeService(() => broken());
-    await expect(collect(svc.interpret(req))).rejects.toThrow('status 503');
-    expect(gemini.calls).toHaveLength(1);
+    const breaksAfter = (text: string, err: Error) =>
+      (async function* () {
+        yield text;
+        throw err;
+      })();
+
+    it('restarts the text with a retry when the model is overloaded', async () => {
+      const { svc, gemini } = makeService((_, n) => (n === 1 ? breaksAfter('part', apiError(503)) : chunks('full')));
+      expect(await collectWithRestarts(svc)).toEqual({ text: 'full', restarts: 1 });
+      expect(gemini.calls).toHaveLength(2);
+    });
+
+    it('gives up after two restarts with AiBusyError', async () => {
+      const { svc, gemini } = makeService(() => breaksAfter('part', apiError(503)));
+      await expect(collectWithRestarts(svc)).rejects.toBeInstanceOf(AiBusyError);
+      expect(gemini.calls).toHaveLength(3);
+    });
+
+    it('reports AiBusyError, not the raw provider error, when the caller cannot restart', async () => {
+      const { svc, gemini } = makeService(() => breaksAfter('part', apiError(503)));
+      await expect(collect(svc.interpret(req))).rejects.toBeInstanceOf(AiBusyError);
+      expect(gemini.calls).toHaveLength(1);
+    });
+
+    it('does not restart on an error that a retry would not fix', async () => {
+      const { svc, gemini } = makeService(() => breaksAfter('part', apiError(400)));
+      await expect(collectWithRestarts(svc)).rejects.toThrow('status 400');
+      expect(gemini.calls).toHaveLength(1);
+    });
+  });
+
+  it('tries a model that just stayed busy last for the next reading', async () => {
+    const { svc, gemini } = makeService((m) => (m === 'primary' ? apiError(503) : chunks('b')));
+    await collect(svc.interpret(req));
+    gemini.calls = [];
+    expect(await collect(svc.interpret(req))).toBe('b');
+    expect(gemini.calls.map((c) => c.model)).toEqual(['backup']);
+  });
+
+  it('still tries a cooling-down model when every other model fails', async () => {
+    let primaryBusy = true;
+    const { svc, gemini } = makeService((m) =>
+      m === 'primary' ? (primaryBusy ? apiError(503) : chunks('p')) : apiError(404),
+    );
+    await expect(collect(svc.interpret(req))).rejects.toBeInstanceOf(AiBusyError);
+    primaryBusy = false;
+    gemini.calls = [];
+    expect(await collect(svc.interpret(req))).toBe('p');
+    expect(gemini.calls.map((c) => c.model)).toEqual(['backup', 'primary']);
   });
 
   it('discovers models when none are configured, Flash-Lite first', async () => {

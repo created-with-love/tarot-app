@@ -60,6 +60,10 @@ export class ReadingGenerationService {
         },
         own ?? undefined,
         served,
+        () => {
+          raw = '';
+          emit({ type: 'reset' });
+        },
       );
       for await (const text of chunks) {
         raw += text;
