@@ -75,7 +75,7 @@ packages/shared/src/              types.ts, deck.ts, spreads.ts, interpretation.
 - **Transactions take a `Tx`** (`infrastructure/database/transaction.ts`) so helpers compose inside one `$transaction`. Prefer conditional `updateMany`/`count` checks over read-then-write.
 - **Validation** with `class-validator` DTOs; the global `ValidationPipe` uses `whitelist` + `forbidNonWhitelisted`. Messages are localized: `message: () => tr('…', '…')`.
 - **Errors**: throw Nest HTTP exceptions with a `tr(uk, en)` message for expected cases; let unexpected errors bubble to `ReportingExceptionFilter` (Sentry). Domain errors from the AI layer are typed (`AiBusyError`, `AiKeyError`, `FirstChunkTimeoutError`) and mapped to messages in one place.
-- **AI providers** implement `AiProviderAdapter` (`stream`, `listModels`, `classify`). `AiService` owns retries, fallbacks and timeouts; adapters stay dumb. Never retry after the first chunk was streamed to the client.
+- **AI providers** implement `AiProviderAdapter` (`stream`, `listModels`, `classify`). `AiService` owns retries, fallbacks and timeouts; adapters stay dumb. After the first chunk reached the client, retry only through `onRestart` (it sends a `reset` event so the client drops the partial text) and only for temporary failures.
 - **Logging**: `new Logger(Class.name)`. Log ids and lengths, not content.
 
 ## Frontend patterns (Next.js)

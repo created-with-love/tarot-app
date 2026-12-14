@@ -33,6 +33,7 @@ export function useReadingStream(onDone: (reading: ReadingDto) => void) {
       es.onmessage = (m) => {
         const ev = JSON.parse(m.data as string) as ReadingStreamEvent;
         if (ev.type === 'delta') setRaw((r) => r + ev.text);
+        else if (ev.type === 'reset') setRaw('');
         else {
           finished = true;
           es.close();
