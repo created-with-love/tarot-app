@@ -14,9 +14,9 @@ export class HealthController {
   ) {}
 
   /**
-   * Pinged every 10 min by the keep-alive cron so the free Render instance stays
-   * awake. Deliberately does NOT touch the database: otherwise Neon's compute
-   * would never scale to zero and would burn through the free CU-hours.
+   * Pinged by the web's wake-up loader (ServerWake) when a page opens, to tell a sleeping
+   * free Render instance from a broken one. Deliberately does NOT touch the database: otherwise
+   * every page view would wake Neon's compute and burn through the free CU-hours.
    */
   @Public()
   @Get()
