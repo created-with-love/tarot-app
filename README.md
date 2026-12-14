@@ -115,7 +115,7 @@ The full request flow, module map, data model and env reference are in [ARCHITEC
 Cards are drawn **on the server** with a partial Fisher–Yates shuffle over `crypto.randomInt`, and each card is reversed with 50% probability. Unit tests check uniqueness, spread sizes and the distribution over 20,000 draws.
 
 ### Built for free tiers
-- **`/api/health` deliberately doesn't touch the database.** The keep-alive pinger keeps the Render instance warm without stopping Neon from scaling to zero, which would otherwise burn its 100 CU-hours/month. A separate `/api/health/db` exists for manual checks.
+- **No keep-alive; a wake-up loader instead.** The free Render instance sleeps after 15 idle minutes (pinging it all day would use up the free hours). Pages ping `/api/health` on load; if it is slow, a full-screen loader says the server is waking up and counts the seconds, disappears as soon as the API answers, and gives up with a "Try again" after 3 minutes. `/api/health` doesn't touch the database, so Neon still scales to zero.
 - **The build needs no network for fonts.** They are self-hosted via `@fontsource` after a flaky Google Fonts fetch failed a production build.
 - **Card art is processed once by a `sharp` pipeline:** trimming, a warm aged tone, a vignette, WebP output.
 
@@ -165,7 +165,7 @@ Without `GEMINI_API_KEY`, the API serves deterministic mock interpretations, so 
 | Frontend | Vercel (Hobby) | Root `apps/web`; `API_URL` points to the API |
 | API | Render (free) | Blueprint in [`render.yaml`](./render.yaml); migrations run during the build |
 | Database | Neon (free) | Use the **direct** (non-pooled) connection string for migrations |
-| Keep-alive | cron-job.org | `GET /api/health` every 10 min |
+| Cold starts | — | no keep-alive; the wake-up loader explains the 30–60 s start |
 | Optional | Google OAuth, Cloudflare Turnstile, Sentry | `GOOGLE_CLIENT_ID`, `TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY`, `SENTRY_DSN` / `NEXT_PUBLIC_SENTRY_DSN` |
 
 Every environment variable is documented in [`apps/api/.env.example`](./apps/api/.env.example) and [ARCHITECTURE.md](./ARCHITECTURE.md#6-змінні-середовища).

@@ -1,9 +1,7 @@
 # Manual health check of the Render API.
 #
-# The primary keep-alive is an external free pinger (cron-job.org, every 10 min →
-# https://<service>.onrender.com/api/health). A GitHub cron is NOT used on purpose:
-# in a private repo each run bills at least 1 Actions minute, and pinging every
-# 10 minutes (~4,300 runs/month) exceeds the 2,000 free minutes.
+# There is no keep-alive on purpose: pinging every 10 minutes used up Render's free hours.
+# The free instance sleeps when idle, and the web shows a wake-up loader while it starts.
 #
 # Set the repository variable API_HEALTH_URL to use this workflow.
 name: health-check

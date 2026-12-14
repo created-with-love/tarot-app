@@ -75,7 +75,7 @@ src/
 │   ├── keys/                  власні ключі AI (шифрування — secret-box.ts)
 │   ├── ai/                    тлумачення: AiService + адаптери провайдерів
 │   ├── readings/              гадання: створення, ліміти, генерація (SSE), «поділитися»
-│   └── health/                health-check для keep-alive і діагностики
+│   └── health/                health-check (лоадер пробудження) і діагностика
 └── generated/prisma/          клієнт Prisma (генерується, у .gitignore)
 ```
 
@@ -108,7 +108,7 @@ src/
 | `readings/` | `readings.service.ts` (створення, уточнення, історія), `reading-limits.service.ts` (денні ліміти + advisory lock), `reading-generation.service.ts` (генерація й SSE), `reading-sharing.service.ts` (публічні посилання), `readings.mapper.ts`, `draw-cards.ts` | Гадання від витягування карт до збереженого тлумачення. |
 | `ai/` | `ai.service.ts`, `ai.errors.ts`, `prompt.ts`, `mock-interpretation.ts`, `providers/*.adapter.ts`, `providers/provider-errors.ts` | Тлумачення через спільний ключ Gemini або власний ключ користувача (Gemini / OpenAI / Claude); повтори, запасні моделі, мок без ключа. |
 | `keys/` | `keys.controller.ts`, `keys.service.ts`, `secret-box.ts` | Власні ключі AI: перевірка (список моделей), шифроване збереження (`SecretBox`, AES-256-GCM), вибір моделі та активного провайдера. |
-| `health/` | `health.controller.ts` | `GET /api/health` (його пінгує keep-alive), `/health/db`, `/health/ip` (лише ADMIN). |
+| `health/` | `health.controller.ts` | `GET /api/health` (його пінгує лоадер пробудження на сторінках), `/health/db`, `/health/ip` (лише ADMIN). |
 
 ### Автентифікація (як це працює)
 
@@ -308,5 +308,5 @@ QuestionInput ─ask()─► Oracle: phase=shuffling
 ## 7. Деплой (коротко)
 
 - Vercel (`apps/web`) з `API_URL` → Render (`render.yaml`: збірка, `prisma migrate deploy`, старт `node apps/api/dist/main.js`) → Neon.
-- cron-job.org кожні 10 хв пінгує `/api/health`, щоб безкоштовний Render не засинав. `/api/health` навмисно не звертається до БД, інакше Neon не засинав би і витрачав безкоштовні CU-години; для перевірки бази є `/api/health/db`. `/api/health/ip` (лише ADMIN) показує, яку IP-адресу бачить API, — для налаштування `TRUST_PROXY`.
+- **Keep-alive вимкнено** (ліміт годин безкоштовного Render): API засинає після 15 хв без запитів і прокидається 30–60 с. Щоб це не виглядало як зависання, `ServerWake` у кореневому layout пінгує `/api/health` при відкритті сторінки (і коли вкладка повертається після 10+ хв). Якщо відповіді немає за 1,5 с — повноекранний лоадер «Пробуджуємо сервер… N с» з поясненням; зникає, щойно API відповів, а через 3 хв зупиняється з повідомленням і кнопкою «Спробувати ще раз» (e2e `server-wake.spec.ts`). `/api/health` навмисно не звертається до БД: пробуджується лише API, а Neon може й далі засинати; для перевірки бази є `/api/health/db`. `/api/health/ip` (лише ADMIN) показує, яку IP-адресу бачить API, — для налаштування `TRUST_PROXY`.
 - Покроково: див. `README.md`.

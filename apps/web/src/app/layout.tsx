@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { Providers } from '@/components/Providers';
+import { ServerWake } from '@/components/ServerWake';
 import { LangSwitch } from '@/components/LangSwitch';
 import { Starfield } from '@/components/Starfield';
 import { getLang, getTr } from '@/lib/i18n-server';
@@ -39,6 +40,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <Starfield />
         <Providers lang={lang}>
           {children}
+          <ServerWake />
           <LangSwitch className="fixed right-3 top-2.5 z-[60] sm:right-4 sm:top-4" />
         </Providers>
       </body>
