@@ -5,7 +5,9 @@ services:
     runtime: node
     plan: free
     region: frankfurt
-    buildCommand: corepack enable && pnpm install --frozen-lockfile --prod=false && pnpm --filter @tarot/shared build && pnpm --filter api build && pnpm --filter api db:deploy
+    # Render's build image has a read-only /usr/bin (with its own pnpm there), so `corepack enable`
+    # can't write its shim there. Put the shim in the project folder instead: same pnpm as packageManager.
+    buildCommand: mkdir -p .corepack-bin && corepack enable --install-directory .corepack-bin pnpm && export PATH="$PWD/.corepack-bin:$PATH" && pnpm install --frozen-lockfile --prod=false && pnpm --filter @tarot/shared build && pnpm --filter api build && pnpm --filter api db:deploy
     startCommand: node apps/api/dist/main.js
     healthCheckPath: /api/health
     envVars:
