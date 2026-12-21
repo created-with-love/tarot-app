@@ -3,7 +3,7 @@ import { parseInterpretation, type ReadingStreamEvent } from '@tarot/shared';
 import { tr } from '../../common/i18n';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
 import { reportError } from '../../infrastructure/monitoring/sentry';
-import { AiKeyError } from '../ai/ai.errors';
+import { AiKeyError, OwnKeyMissingError } from '../ai/ai.errors';
 import { AiService } from '../ai/ai.service';
 import type { ServedBy } from '../ai/ai.types';
 import type { FollowUpContext } from '../ai/prompt';
@@ -48,6 +48,8 @@ export class ReadingGenerationService {
     const dto = toReadingDto(reading);
     try {
       const own = reading.ownKey ? await this.keys.ownKeyFor(userId) : null;
+      // Counted against the own-key bucket, so it must never be served by the shared key.
+      if (reading.ownKey && !own) throw new OwnKeyMissingError();
       const context = reading.parentId ? await this.followUpContext(reading.parentId, reading.createdAt) : undefined;
       const chunks = this.ai.interpret(
         {
@@ -58,7 +60,7 @@ export class ReadingGenerationService {
           lang: dto.lang,
           context,
         },
-        own ?? undefined,
+        own ?? undefined, // null only for a shared-key reading (checked above)
         served,
         () => {
           raw = '';
@@ -97,7 +99,7 @@ export class ReadingGenerationService {
       const msg = err instanceof Error ? err.message : String(err);
       this.log.error(`Interpretation failed for ${id}: ${msg}`, err instanceof Error ? err.stack : undefined);
       // Problems with a user's own key are expected and actionable by them — don't page on those.
-      if (!(err instanceof AiKeyError)) {
+      if (!(err instanceof AiKeyError) && !(err instanceof OwnKeyMissingError)) {
         reportError(err, {
           area: 'interpretation',
           provider: served.provider ?? 'unknown',
