@@ -5,5 +5,5 @@
  */
 export class AuthUser {
   id!: string;
-  role!: 'USER' | 'ADMIN';
+  role!: 'USER' | 'ADMIN' | 'GUEST';
 }

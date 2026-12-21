@@ -35,6 +35,14 @@ export class AuthGuard implements CanActivate {
       // Role-protected routes check the current role in the DB, not the one baked
       // into the (up to 15 min old) access token, so role changes apply at once.
       const u = await this.prisma.user.findUnique({ where: { id: req.user.id }, select: { role: true } });
+      if (u?.role === 'GUEST' && !roles.includes('GUEST')) {
+        throw new ForbiddenException(
+          tr(
+            'Це доступно після реєстрації — вона безкоштовна, а ваше гадання збережеться.',
+            'This is available once you sign up — it’s free, and your reading will be kept.',
+          ),
+        );
+      }
       if (!u || !roles.includes(u.role)) throw new ForbiddenException(tr('Недостатньо прав', 'Not allowed'));
     }
     return true;

@@ -52,7 +52,9 @@ function gate(req: NextRequest, next: NextResponse) {
   if (!hasSession && !isPublic) {
     return NextResponse.redirect(new URL('/login', req.url));
   }
-  if (hasSession && (pathname === '/login' || pathname === '/register')) {
+  // A guest (one reading, no account) may still open sign-in and sign-up: that's where their reading becomes theirs.
+  const isGuest = req.cookies.has('guest');
+  if (hasSession && !isGuest && (pathname === '/login' || pathname === '/register')) {
     return NextResponse.redirect(new URL('/', req.url));
   }
   return next;

@@ -6,6 +6,7 @@ import { currentLang } from '../../common/i18n';
 import { reportError } from '../../infrastructure/monitoring/sentry';
 import type { AuthUser } from '../auth/auth-user';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { MembersOnly } from '../auth/decorators/roles.decorator';
 import { CreateReadingDto } from './dto/create-reading.dto';
 import { FollowUpDto } from './dto/follow-up.dto';
 import { interpretationErrorMessage } from './interpretation-error-message';
@@ -31,6 +32,7 @@ export class ReadingsController {
   }
 
   /** A follow-up question to a finished reading: one more card, with the reading as context. */
+  @MembersOnly()
   @Post(':id/follow-ups')
   followUp(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: FollowUpDto): Promise<ReadingDto> {
     return this.readings.followUp(user.id, id, dto.question);
@@ -59,12 +61,14 @@ export class ReadingsController {
     return this.readings.remove(user.id, id);
   }
 
+  @MembersOnly()
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @Post(':id/share')
   share(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.sharing.share(user.id, id);
   }
 
+  @MembersOnly()
   @Delete(':id/share')
   @HttpCode(204)
   unshare(@CurrentUser() user: AuthUser, @Param('id') id: string): Promise<void> {

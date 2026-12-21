@@ -13,7 +13,7 @@ export function useAuthConfig() {
       .then((r) => (r.ok ? (r.json() as Promise<AuthConfig>) : Promise.reject(new Error(String(r.status)))))
       .catch(() => {
         cached = null;
-        return { registration: 'invite', googleClientId: null, turnstileSiteKey: null } as AuthConfig;
+        return { registration: 'invite', googleClientId: null, turnstileSiteKey: null, guest: false } as AuthConfig;
       });
     void cached.then(setConfig);
   }, []);

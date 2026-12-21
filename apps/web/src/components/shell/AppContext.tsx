@@ -8,6 +8,8 @@ import { api } from '@/lib/api';
 interface AppState {
   user: PublicUser | null;
   setUser: (u: PublicUser) => void;
+  /** A visitor trying one reading without an account (no history, follow-ups, sharing or settings). */
+  isGuest: boolean;
   history: ReadingListItem[] | null;
   refreshHistory: () => Promise<void>;
   removeFromHistory: (id: string) => void;
@@ -62,7 +64,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <Ctx.Provider value={{ user, setUser, history, refreshHistory, removeFromHistory, showRules, setShowRules, resetKey, newReading, usage, refreshUsage, showProfile, setShowProfile }}>
+    <Ctx.Provider value={{ user, setUser, isGuest: user?.role === 'GUEST', history, refreshHistory, removeFromHistory, showRules, setShowRules, resetKey, newReading, usage, refreshUsage, showProfile, setShowProfile }}>
       {children}
     </Ctx.Provider>
   );

@@ -20,11 +20,17 @@ describe('validateEnv', () => {
     expect(env.PORT).toBe(8080);
     expect(env.DAILY_READING_LIMIT).toBe(3);
     expect(env.OWN_KEY_DAILY_LIMIT).toBe(100);
+    expect(env.GUEST_DAILY_CAP).toBe(100);
+  });
+
+  it('accepts 0 for GUEST_DAILY_CAP (guest mode off)', () => {
+    expect(validateEnv({ ...base, GUEST_DAILY_CAP: '0' }).GUEST_DAILY_CAP).toBe(0);
   });
 
   it.each([
     [{ DAILY_READING_LIMIT: 'three' }, /DAILY_READING_LIMIT must be a positive integer/],
     [{ OWN_KEY_DAILY_LIMIT: '0' }, /OWN_KEY_DAILY_LIMIT must be a positive integer/],
+    [{ GUEST_DAILY_CAP: '-1' }, /GUEST_DAILY_CAP must be a non-negative integer/],
     [{ REGISTRATION_MODE: 'closed' }, /REGISTRATION_MODE must be one of open, invite/],
     [{ KEY_ENCRYPTION_SECRET: 'short' }, /KEY_ENCRYPTION_SECRET must be at least 16/],
   ])('rejects %o', (extra, message) => {

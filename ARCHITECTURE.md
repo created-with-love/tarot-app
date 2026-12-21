@@ -43,7 +43,7 @@ Prisma 7 підключається до Postgres через драйвер-ад
 
 | Модель | Призначення | Важливі поля |
 |---|---|---|
-| `User` | користувач | `email` (унікальний), `passwordHash` (argon2), `name`, `birthDate?`, `birthTime?`, `zodiacSign?`, `role` (USER/ADMIN), `onboardedAt?` (чи бачив правила), `tokenVersion` (збільшується, щоб анулювати всі refresh-токени), `invitedById` |
+| `User` | користувач | `email` (унікальний), `passwordHash` (argon2), `name`, `birthDate?`, `birthTime?`, `zodiacSign?`, `role` (USER/ADMIN/GUEST), `onboardedAt?` (чи бачив правила), `tokenVersion` (збільшується, щоб анулювати всі refresh-токени), `invitedById` |
 | `Invite` | запрошення | `token` (унікальний, випадковий), `maxUses`, `usedCount`, `expiresAt?` |
 | `Reading` | одне гадання | `userId`, `question`, `spreadType`, `status` (enum `ReadingStatus`: `pending` → `streaming` → `done` / `failed`), `claimedAt?` (коли генерацію «забрав» запит), `interpretation` (JSON: `{cards:[{position,short}], answer}`), `summary` (назва для історії), `lang` (`uk`/`en`), `parentId?` (уточнення → кореневе гадання), `shareId?` |
 | `ReadingCard` | карта в гаданні | `readingId`, `cardId`, `position`, `reversed`; пара (readingId, position) унікальна |
@@ -127,7 +127,16 @@ src/
 - **Вхід через Google:** фронтенд (Google Identity Services) отримує ID-токен і шле його на `POST /api/auth/google`. Сервер перевіряє токен (`google-auth-library`, audience = `GOOGLE_CLIENT_ID`), потім знаходить користувача за `googleId`, прив'язує наявний акаунт за підтвердженим email або створює новий. У таких акаунтів немає пароля (`passwordHash = null`).
 - **Turnstile** (`auth/turnstile.service.ts`): якщо задано `TURNSTILE_SITE_KEY` і `TURNSTILE_SECRET_KEY`, реєстрація email+паролем вимагає токен перевірки. Без ключів перевірка вимкнена.
 - **Паролі:** argon2id з 19 МіБ пам'яті (мінімум OWASP): дефолтні 64 МіБ могли вичерпати 512 МБ безкоштовного Render.
-- Перший зареєстрований користувач стає адміном.
+- Перший зареєстрований користувач стає адміном (гості не рахуються).
+
+### Гостьове гадання (без реєстрації)
+
+- **Навіщо:** відвідувач бачить продукт до реєстрації, але найцінніше (історія, уточнення, шеринг, 3 гадання на добу) лишається за акаунтом.
+- **Старт:** кнопка «Спробувати одне гадання без реєстрації» на `/login` → `POST /api/auth/guest` (Turnstile, якщо увімкнено; 3 на годину з IP). `AuthService.guest` створює `User` з роллю `GUEST` і адресою `guest-…@guest.arcana.invalid` (домен `.invalid` зарезервований, зареєструватися з ним не можна) і ставить звичайні cookie сесії плюс два гостьові: `gst` (підписаний id гостя, path `/api/auth`, 7 днів, у production `SameSite=None`, щоб дійти до Google redirect) і маркер `guest` для middleware (гість може відкрити `/login` і `/register`). Якщо браузер уже гість, той самий гість відновлюється, а не створюється новий.
+- **Обмеження:** `GUEST_DAILY_CAP` (100) гостей на 24 год на всіх; перевірка під `pg_advisory_xact_lock(hashtext('guest-sessions'))`. `0` або `REGISTRATION_MODE=invite` вимикає режим (`GET /api/auth/config` → `guest: false`). Гостю дозволено **одне** гадання за весь час (`GUEST_READING_LIMIT` у `ReadingLimitsService`). Ключі, уточнення і шеринг позначені `@MembersOnly()`: `AuthGuard` відповідає гостю 403 з порадою зареєструватися.
+- **Перенесення:** `register`, `login`, `google` і `google/redirect` читають `gst`; `AuthService.claimGuest` у тій самій транзакції переносить гадання гостя на акаунт (`updateMany`) і видаляє гостя. Узяти можна лише користувача, який досі `GUEST`.
+- **Прибирання:** гості старші 7 днів видаляються разом із гаданнями при кожному старті нового гостя (окремого планувальника немає).
+- **Фронтенд:** `isGuest` в `AppContext`; замість уточнень і шерингу під відповіддю — `GuestCta.tsx` («Зберегти гадання» → `/register?from=guest`); сайдбар показує «Створити акаунт» і «Увійти» замість налаштувань, профілю й виходу.
 
 ### Власні ключі AI
 
@@ -285,6 +294,7 @@ QuestionInput ─ask()─► Oracle: phase=shuffling
 | `GEMINI_MODEL` | Необов'язково. Порожньо = автоматично найновіша Flash-Lite, доступна ключу. |
 | `GEMINI_FALLBACK_MODELS` | Необов'язково. Запасні моделі через кому. Якщо порожньо, сервер при старті сам бере до трьох найновіших «flash»-моделей, доступних ключу (див. лог `Gemini model order`). |
 | `DAILY_READING_LIMIT` | Гадань на добу зі спільним ключем (3). |
+| `GUEST_DAILY_CAP` | Гостьових сесій (одне гадання без акаунта) на 24 год на всіх (100); `0` вимикає гостьовий режим. |
 | `OWN_KEY_DAILY_LIMIT` | Гадань на добу з власним ключем (100). |
 | `KEY_ENCRYPTION_SECRET` | Шифрує власні ключі користувачів. Не змінювати після запуску. |
 | `REGISTRATION_MODE` | `open` або `invite`. |

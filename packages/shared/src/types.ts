@@ -8,7 +8,8 @@ export interface PublicUser {
   birthDate: string | null;
   birthTime: string | null;
   zodiacSign: string | null;
-  role: 'USER' | 'ADMIN';
+  /** GUEST: a visitor trying one reading without an account. */
+  role: 'USER' | 'ADMIN' | 'GUEST';
   onboarded: boolean;
 }
 
@@ -75,6 +76,8 @@ export interface AuthConfig {
   registration: 'open' | 'invite';
   googleClientId: string | null;
   turnstileSiteKey: string | null;
+  /** Whether visitors can try one reading without an account. */
+  guest: boolean;
 }
 
 export interface Usage {

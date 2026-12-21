@@ -8,9 +8,22 @@ import { useApp } from '../shell/AppContext';
 
 /** "2 of 3 free readings left today · use your own key" under the question box. */
 export function UsageLine() {
-  const { usage } = useApp();
+  const { usage, isGuest } = useApp();
   const { tr } = useI18n();
   if (!usage) return <div className="h-6" />;
+  if (isGuest) {
+    return (
+      <p className={clsx('text-center text-sm', usage.used < usage.limit ? 'text-muted' : 'text-gold-bright')}>
+        {usage.used < usage.limit
+          ? tr('Гостьове гадання: одне, без реєстрації', 'Guest reading: one, no account needed')
+          : tr('Гостьове гадання використано', 'Guest reading used')}
+        {' · '}
+        <Link href="/register?from=guest" className="text-gold hover:underline">
+          {tr('3 гадання на добу після реєстрації', '3 readings a day with an account')}
+        </Link>
+      </p>
+    );
+  }
   if (usage.ownKey) {
     return (
       <p className="text-center text-sm text-muted">
