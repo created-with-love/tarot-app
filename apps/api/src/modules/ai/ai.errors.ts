@@ -19,6 +19,18 @@ export class AiKeyError extends Error {
   }
 }
 
+/**
+ * A reading was made for the user's own key, but that key is gone (removed, or it can no longer be decrypted)
+ * by the time it is generated. It must not fall back to the shared key: that would bypass the free daily limit.
+ */
+export class OwnKeyMissingError extends Error {
+  override readonly name = 'OwnKeyMissingError';
+
+  constructor() {
+    super('Own-key reading, but the user has no usable own key');
+  }
+}
+
 /** Internal: the model accepted the request but sent no text in time. */
 export class FirstChunkTimeoutError extends Error {
   override readonly name = 'FirstChunkTimeoutError';

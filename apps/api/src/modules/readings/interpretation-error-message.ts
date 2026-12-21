@@ -1,6 +1,6 @@
 import type { Lang } from '@tarot/shared';
 import { tr } from '../../common/i18n';
-import { AiBusyError, AiKeyError } from '../ai/ai.errors';
+import { AiBusyError, AiKeyError, OwnKeyMissingError } from '../ai/ai.errors';
 
 const PROVIDER_NAMES = { GEMINI: 'Gemini', OPENAI: 'OpenAI', ANTHROPIC: 'Claude' } as const;
 
@@ -41,6 +41,12 @@ export function interpretationErrorMessage(err: unknown, lang: Lang): string {
           `The chosen ${name} model isn’t available for your key. Pick another one in settings.`,
         );
     }
+  }
+  if (err instanceof OwnKeyMissingError) {
+    return t(
+      'Це гадання створене для вашого ключа, але ключа більше немає. Додайте ключ у налаштуваннях або почніть нове гадання з ключем Аркани.',
+      'This reading was made for your own key, but the key is gone. Add a key in settings, or start a new reading with Arcana’s key.',
+    );
   }
   if (err instanceof AiBusyError) {
     return t(

@@ -3,10 +3,12 @@ import { Throttle } from '@nestjs/throttler';
 import type { ReadingDto, ReadingListItem, Usage } from '@tarot/shared';
 import { Observable } from 'rxjs';
 import { currentLang } from '../../common/i18n';
+import { reportError } from '../../infrastructure/monitoring/sentry';
 import type { AuthUser } from '../auth/auth-user';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { CreateReadingDto } from './dto/create-reading.dto';
 import { FollowUpDto } from './dto/follow-up.dto';
+import { interpretationErrorMessage } from './interpretation-error-message';
 import { ReadingGenerationService } from './reading-generation.service';
 import { ReadingLimitsService } from './reading-limits.service';
 import { ReadingSharingService } from './reading-sharing.service';
@@ -76,6 +78,14 @@ export class ReadingsController {
       void this.generation
         .stream(user.id, id, (event) => {
           if (!subscriber.closed) subscriber.next({ data: event });
+        })
+        // stream() handles AI failures itself; this catches the rest (a database error before or after
+        // generation), so the client gets a real error event and the rejection is never left unhandled.
+        .catch((err: unknown) => {
+          reportError(err, { area: 'reading-stream' });
+          if (!subscriber.closed) {
+            subscriber.next({ data: { type: 'error', message: interpretationErrorMessage(err, currentLang()) } });
+          }
         })
         .finally(() => subscriber.complete());
     });
