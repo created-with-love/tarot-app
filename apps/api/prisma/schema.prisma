@@ -11,6 +11,9 @@ datasource db {
 enum Role {
   USER
   ADMIN
+  /// A visitor trying the app without an account: one reading, nothing else. Their readings move to the account they
+  /// sign up or sign in with (AuthService.claimGuest); leftovers are deleted after GUEST_TTL_DAYS.
+  GUEST
 }
 
 enum AiProvider {

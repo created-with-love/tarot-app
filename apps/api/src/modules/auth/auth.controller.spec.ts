@@ -5,6 +5,7 @@ jest.mock('./auth.service', () => ({ AuthService: class {} }));
 jest.mock('./turnstile.service', () => ({ TurnstileService: class {} }));
 import { AuthController } from './auth.controller';
 import type { AuthService } from './auth.service';
+import type { TokensService } from './tokens.service';
 import type { TurnstileService } from './turnstile.service';
 
 /** Redirect-mode Google sign-in (mobile): Google POSTs the credential as a form. */
@@ -12,7 +13,8 @@ describe('AuthController.googleRedirect', () => {
   const tokens = { access: 'acc', refresh: 'ref' };
   const make = () => {
     const auth = { google: jest.fn().mockResolvedValue(tokens) } as unknown as AuthService & { google: jest.Mock };
-    const ctrl = new AuthController(auth, {} as TurnstileService);
+    const tokensService = { verifyGuestClaim: jest.fn().mockResolvedValue(null) } as unknown as TokensService;
+    const ctrl = new AuthController(auth, {} as TurnstileService, tokensService);
     const res = { cookie: jest.fn(), clearCookie: jest.fn(), redirect: jest.fn() } as unknown as Response & {
       cookie: jest.Mock;
       redirect: jest.Mock;
@@ -28,7 +30,7 @@ describe('AuthController.googleRedirect', () => {
       req({ credential: 'id-token', g_csrf_token: 'x' }, { g_csrf_token: 'x', gsi_invite: 'inv' }),
       res,
     );
-    expect(auth.google).toHaveBeenCalledWith('id-token', 'inv');
+    expect(auth.google).toHaveBeenCalledWith('id-token', 'inv', null);
     expect(res.cookie).toHaveBeenCalledWith('at', 'acc', expect.anything());
     expect(res.redirect).toHaveBeenCalledWith(303, '/');
   });

@@ -21,10 +21,14 @@ export default function LoginPage() {
   const [captchaKey, setCaptchaKey] = useState(0);
   const needCaptcha = !!config?.turnstileSiteKey;
   const [googleDown, setGoogleDown] = useState(false);
+  // Sent here from a guest reading ("sign in to keep it"): say the reading comes along.
+  const [fromGuest, setFromGuest] = useState(false);
 
   // Back from the redirect-mode Google sign-in with an error
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get('error') === 'google') {
+    const params = new URLSearchParams(window.location.search);
+    setFromGuest(params.get('from') === 'guest');
+    if (params.get('error') === 'google') {
       setError(tr('Не вдалося увійти через Google. Спробуйте ще раз.', 'Google sign-in didn’t go through. Please try again.'));
     }
   }, [tr]);
@@ -45,15 +49,33 @@ export default function LoginPage() {
     }
   };
 
+  /** One reading without an account (a guest session); signing up or in later keeps it. */
+  const tryAsGuest = async () => {
+    if (needCaptcha && !captcha) return setError(tr('Зачекайте, поки завершиться перевірка на бота', 'Please wait for the bot check to finish'));
+    setBusy(true);
+    setError(null);
+    try {
+      await api('/auth/guest', { method: 'POST', json: { captcha: captcha ?? undefined } });
+      window.location.href = '/';
+    } catch (err) {
+      setError(err instanceof Error ? err.message : tr('Не вдалося відчинити двері', 'Could not open the door'));
+      setBusy(false);
+      setCaptcha(null);
+      setCaptchaKey((k) => k + 1);
+    }
+  };
+
   const open = config?.registration === 'open';
 
   return (
     <AuthFrame
       title={tr('Аркана', 'Arcana')}
       subtitle={
-        open
-          ? tr('Карти таро, що відповідають на ваші питання', 'Tarot cards that answer your questions')
-          : tr('Двері відчиняються лише для запрошених', 'The door opens for invited guests only')
+        fromGuest
+          ? tr('Увійдіть — і ваше гостьове гадання перейде у ваш акаунт', 'Sign in and your guest reading moves into your account')
+          : open
+            ? tr('Карти таро, що відповідають на ваші питання', 'Tarot cards that answer your questions')
+            : tr('Двері відчиняються лише для запрошених', 'The door opens for invited guests only')
       }
     >
       {/* While the config loads, hold the space for the Google button so the form doesn't jump */}
@@ -85,6 +107,21 @@ export default function LoginPage() {
           {busy ? tr('Відчиняю…', 'Opening…') : tr('Увійти', 'Sign in')}
         </button>
       </form>
+      {config?.guest && !fromGuest && (
+        <div className="mt-6 text-center">
+          <button
+            type="button"
+            className="w-full rounded-xl border border-gold/30 px-4 py-2.5 font-display tracking-wide text-gold-bright transition-colors hover:bg-gold/10 disabled:opacity-60"
+            onClick={() => void tryAsGuest()}
+            disabled={busy}
+          >
+            {tr('Спробувати одне гадання без реєстрації', 'Try one reading without an account')}
+          </button>
+          <p className="mt-1 text-xs text-muted">
+            {tr('Сподобається — зареєструєтесь, і гадання збережеться', 'If you like it, sign up and the reading is kept')}
+          </p>
+        </div>
+      )}
       <p className="mt-6 text-center text-sm text-muted">
         {open ? (
           <>

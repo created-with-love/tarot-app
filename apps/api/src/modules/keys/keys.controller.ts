@@ -3,6 +3,7 @@ import { Throttle } from '@nestjs/throttler';
 import { AI_PROVIDERS, type ProviderId } from '../ai/providers/provider-adapter';
 import type { AuthUser } from '../auth/auth-user';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { MembersOnly } from '../auth/decorators/roles.decorator';
 import { CheckKeyDto } from './dto/check-key.dto';
 import { SaveKeyDto } from './dto/save-key.dto';
 import { SetActiveProviderDto } from './dto/set-active-provider.dto';
@@ -12,6 +13,8 @@ import { KeysService } from './keys.service';
 const PROVIDER_CALL_THROTTLE = { default: { limit: 10, ttl: 60_000 } };
 const providerParam = new ParseEnumPipe(AI_PROVIDERS);
 
+/** Own AI keys are for members: a guest's single reading always uses the shared key. */
+@MembersOnly()
 @Controller('keys')
 export class KeysController {
   constructor(private readonly keys: KeysService) {}

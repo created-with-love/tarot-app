@@ -7,3 +7,6 @@ export const ROLES_KEY = 'roles';
 export const Roles = (...roles: AuthUser['role'][]) => SetMetadata(ROLES_KEY, roles);
 
 export const AdminOnly = () => Roles('ADMIN');
+
+/** Signed-in members only: a guest (one reading, no account) is told to sign up instead. */
+export const MembersOnly = () => Roles('USER', 'ADMIN');

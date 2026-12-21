@@ -18,6 +18,12 @@ const POSITIVE_INTS = {
   OWN_KEY_DAILY_LIMIT: 100,
 } as const;
 
+/** Integer settings where 0 is meaningful ("off"). */
+const NON_NEGATIVE_INTS = {
+  /** Guest sessions (one reading each, no account) that may start per 24h across everyone; 0 turns guest mode off. */
+  GUEST_DAILY_CAP: 100,
+} as const;
+
 const ENUMS: Record<string, readonly string[]> = {
   REGISTRATION_MODE: ['open', 'invite'],
   NODE_ENV: ['development', 'test', 'production'],
@@ -46,6 +52,16 @@ export function validateEnv(raw: Record<string, unknown>): Record<string, unknow
       continue;
     }
     if (!/^\d+$/.test(v.trim()) || Number(v) < 1) errors.push(`${key} must be a positive integer, got "${v}"`);
+    else out[key] = Number(v);
+  }
+
+  for (const [key, fallback] of Object.entries(NON_NEGATIVE_INTS)) {
+    const v = raw[key];
+    if (!isSet(v)) {
+      out[key] = fallback;
+      continue;
+    }
+    if (!/^\d+$/.test(v.trim())) errors.push(`${key} must be a non-negative integer, got "${v}"`);
     else out[key] = Number(v);
   }
 

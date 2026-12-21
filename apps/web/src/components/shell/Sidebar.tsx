@@ -2,7 +2,7 @@
 
 import type { ReadingListItem } from '@tarot/shared';
 import clsx from 'clsx';
-import { BookOpen, LogOut, MailPlus, Settings, PanelLeftClose, PanelLeftOpen, Plus, Trash2, UserRound } from 'lucide-react';
+import { BookOpen, LogIn, LogOut, MailPlus, Settings, PanelLeftClose, PanelLeftOpen, Plus, Trash2, UserPlus, UserRound } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -40,7 +40,7 @@ interface Props {
 }
 
 export function Sidebar({ open, onToggle, onNavigate, onProfile, onInvite }: Props) {
-  const { user, history, removeFromHistory, setShowRules, newReading } = useApp();
+  const { user, isGuest, history, removeFromHistory, setShowRules, newReading } = useApp();
   const { tr } = useI18n();
   const pathname = usePathname();
   const groups = useMemo(() => groupByDate(history ?? [], tr), [history, tr]);
@@ -141,23 +141,39 @@ export function Sidebar({ open, onToggle, onNavigate, onProfile, onInvite }: Pro
             {open && tr('Запросити', 'Invite')}
           </button>
         )}
-        <Link
-          href="/settings"
-          onClick={onNavigate}
-          className={clsx('btn-ghost w-full', pathname === '/settings' && 'text-gold-bright')}
-          title={tr('Налаштування', 'Settings')}
-        >
-          <Settings size={18} />
-          {open && tr('Налаштування', 'Settings')}
-        </Link>
-        <button className="btn-ghost w-full" onClick={onProfile} title={tr('Профіль', 'Profile')}>
-          <UserRound size={18} />
-          {open && <span className="truncate">{user?.name ?? tr('Профіль', 'Profile')}</span>}
-        </button>
-        <button className="btn-ghost w-full" onClick={() => void logout()} title={tr('Вийти', 'Sign out')}>
-          <LogOut size={18} />
-          {open && tr('Вийти', 'Sign out')}
-        </button>
+        {isGuest ? (
+          <>
+            {/* A guest has no settings or profile to manage: offer the account that keeps their reading instead. */}
+            <Link href="/register?from=guest" onClick={onNavigate} className="btn-ghost w-full text-gold-bright" title={tr('Створити акаунт', 'Create an account')}>
+              <UserPlus size={18} />
+              {open && tr('Створити акаунт', 'Create an account')}
+            </Link>
+            <Link href="/login?from=guest" onClick={onNavigate} className="btn-ghost w-full" title={tr('Увійти', 'Sign in')}>
+              <LogIn size={18} />
+              {open && tr('Увійти', 'Sign in')}
+            </Link>
+          </>
+        ) : (
+          <>
+            <Link
+              href="/settings"
+              onClick={onNavigate}
+              className={clsx('btn-ghost w-full', pathname === '/settings' && 'text-gold-bright')}
+              title={tr('Налаштування', 'Settings')}
+            >
+              <Settings size={18} />
+              {open && tr('Налаштування', 'Settings')}
+            </Link>
+            <button className="btn-ghost w-full" onClick={onProfile} title={tr('Профіль', 'Profile')}>
+              <UserRound size={18} />
+              {open && <span className="truncate">{user?.name ?? tr('Профіль', 'Profile')}</span>}
+            </button>
+            <button className="btn-ghost w-full" onClick={() => void logout()} title={tr('Вийти', 'Sign out')}>
+              <LogOut size={18} />
+              {open && tr('Вийти', 'Sign out')}
+            </button>
+          </>
+        )}
       </div>
     </aside>
   );

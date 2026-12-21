@@ -2,7 +2,7 @@ import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import type { User } from '../../generated/prisma/client';
-import { ACCESS_TTL_SEC, REFRESH_TTL_SEC } from './auth.constants';
+import { ACCESS_TTL_SEC, GUEST_TTL_SEC, REFRESH_TTL_SEC } from './auth.constants';
 import type { AuthUser } from './auth-user';
 
 /** Short-lived; carries the role so most requests need no DB lookup. */
@@ -15,6 +15,12 @@ interface AccessPayload {
 interface RefreshPayload {
   sub: string;
   v: number;
+}
+
+/** A guest's claim on their readings (GUEST_COOKIE). `guest` keeps a refresh token from passing as a claim. */
+interface GuestClaimPayload {
+  sub: string;
+  guest: true;
 }
 
 export interface TokenPair {
@@ -65,6 +71,23 @@ export class TokensService {
       return await this.jwt.verifyAsync<RefreshPayload>(token, { secret: this.refreshSecret });
     } catch {
       throw new UnauthorizedException();
+    }
+  }
+
+  /** Signed with the refresh secret: like a refresh token, a claim outlives the access token. */
+  issueGuestClaim(guestId: string): Promise<string> {
+    const payload: GuestClaimPayload = { sub: guestId, guest: true };
+    return this.jwt.signAsync(payload, { expiresIn: GUEST_TTL_SEC, secret: this.refreshSecret });
+  }
+
+  /** @returns the guest id, or null for a missing, expired, forged or non-guest token (never throws). */
+  async verifyGuestClaim(token: string | undefined): Promise<string | null> {
+    if (!token) return null;
+    try {
+      const payload = await this.jwt.verifyAsync<Partial<GuestClaimPayload>>(token, { secret: this.refreshSecret });
+      return payload.guest === true && typeof payload.sub === 'string' ? payload.sub : null;
+    } catch {
+      return null;
     }
   }
 }

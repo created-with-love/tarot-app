@@ -9,6 +9,7 @@ import { api, ApiError } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useApp } from '../shell/AppContext';
 import { FollowUps } from './FollowUps';
+import { GuestCta } from './GuestCta';
 import { QuestionInput } from './QuestionInput';
 import { ReadingText } from './ReadingText';
 import { ShareButton } from './ShareButton';
@@ -26,7 +27,7 @@ const MIN_SHUFFLE_MS = 2200;
  * With `readingId` it shows a saved reading from history.
  */
 export function Oracle({ readingId }: { readingId?: string }) {
-  const { user, refreshHistory, newReading, refreshUsage } = useApp();
+  const { user, isGuest, refreshHistory, newReading, refreshUsage } = useApp();
   const { tr, lang } = useI18n();
   const router = useRouter();
   const [stage, setStage] = useState<Stage>(readingId ? 'loading' : 'idle');
@@ -222,7 +223,10 @@ export function Oracle({ readingId }: { readingId?: string }) {
             )}
             {!reading && error && <p className="text-center text-danger">{error}</p>}
 
-            {phase === 'settled' && !streaming && reading?.status === 'done' && (
+            {/* A guest's reading ends with what an account adds; follow-ups and sharing are for members. */}
+            {isGuest && phase === 'settled' && !streaming && reading?.status === 'done' && <GuestCta />}
+
+            {!isGuest && phase === 'settled' && !streaming && reading?.status === 'done' && (
               <FollowUps
                 rootId={reading.id}
                 items={followUps}
@@ -232,7 +236,7 @@ export function Oracle({ readingId }: { readingId?: string }) {
               />
             )}
 
-            {phase === 'settled' && !streaming && !composing && followUps.every((f) => f.reading.status === 'done') && (
+            {!isGuest && phase === 'settled' && !streaming && !composing && followUps.every((f) => f.reading.status === 'done') && (
               <div className="flex flex-wrap justify-center gap-3">
                 {reading?.status === 'done' && (
                   <ShareButton reading={reading} onChange={(shareId) => setReading({ ...reading, shareId })} />

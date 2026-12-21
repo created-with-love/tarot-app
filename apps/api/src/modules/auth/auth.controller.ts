@@ -1,15 +1,23 @@
 import { Body, Controller, Get, HttpCode, Ip, Post, Req, Res } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
-import { AUTH_COOKIE_PATH, GOOGLE_CSRF_COOKIE, GOOGLE_INVITE_COOKIE, REFRESH_COOKIE } from './auth.constants';
-import { clearAuthCookies, setAuthCookies } from './auth-cookies';
+import {
+  AUTH_COOKIE_PATH,
+  GOOGLE_CSRF_COOKIE,
+  GOOGLE_INVITE_COOKIE,
+  GUEST_COOKIE,
+  REFRESH_COOKIE,
+} from './auth.constants';
+import { clearAuthCookies, clearGuestCookies, setAuthCookies, setGuestCookies } from './auth-cookies';
 import type { AuthUser } from './auth-user';
 import { AuthService } from './auth.service';
 import { CurrentUser } from './decorators/current-user.decorator';
 import { Public } from './decorators/public.decorator';
 import { GoogleLoginDto } from './dto/google-login.dto';
+import { GuestDto } from './dto/guest.dto';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
+import { TokensService } from './tokens.service';
 import { TurnstileService } from './turnstile.service';
 
 /** Brute-force protection for the endpoints that accept credentials. */
@@ -17,12 +25,20 @@ const CREDENTIALS_THROTTLE = { default: { limit: 10, ttl: 60_000 } };
 
 const stringField = (obj: Record<string, unknown>, key: string) => (typeof obj[key] === 'string' ? obj[key] : '');
 
+const cookie = (req: Request, name: string) => (req.cookies as Record<string, string | undefined> | undefined)?.[name];
+
 @Controller('auth')
 export class AuthController {
   constructor(
     private readonly auth: AuthService,
     private readonly turnstile: TurnstileService,
+    private readonly tokens: TokensService,
   ) {}
+
+  /** The guest whose readings this sign-up or sign-in should take over, if the browser is in a guest session. */
+  private guestOf(req: Request): Promise<string | null> {
+    return this.tokens.verifyGuestClaim(cookie(req, GUEST_COOKIE));
+  }
 
   /** Public settings the login/registration pages need. */
   @Public()
@@ -32,15 +48,29 @@ export class AuthController {
       registration: this.auth.registrationMode,
       googleClientId: this.auth.googleClientId ?? null,
       turnstileSiteKey: this.turnstile.enabled ? this.turnstile.siteKey : null,
+      guest: this.auth.guestMode,
     };
+  }
+
+  /** "Try without an account": a guest session with one reading. */
+  @Public()
+  @Throttle({ default: { limit: 3, ttl: 3_600_000 } })
+  @HttpCode(200)
+  @Post('guest')
+  async guest(@Body() dto: GuestDto, @Ip() ip: string, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    const { claim, ...pair } = await this.auth.guest(dto.captcha, ip, await this.guestOf(req));
+    setAuthCookies(res, pair);
+    setGuestCookies(res, claim);
+    return { ok: true };
   }
 
   @Public()
   @Throttle(CREDENTIALS_THROTTLE)
   @HttpCode(200)
   @Post('google')
-  async google(@Body() dto: GoogleLoginDto, @Res({ passthrough: true }) res: Response) {
-    setAuthCookies(res, await this.auth.google(dto.credential, dto.inviteToken));
+  async google(@Body() dto: GoogleLoginDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    setAuthCookies(res, await this.auth.google(dto.credential, dto.inviteToken, await this.guestOf(req)));
+    clearGuestCookies(res);
     return { ok: true };
   }
 
@@ -66,7 +96,8 @@ export class AuthController {
       if (!credential || !csrfBody || (csrfCookie !== undefined && csrfCookie !== csrfBody)) {
         throw new Error('bad google redirect payload');
       }
-      setAuthCookies(res, await this.auth.google(credential, invite || undefined));
+      setAuthCookies(res, await this.auth.google(credential, invite || undefined, await this.guestOf(req)));
+      clearGuestCookies(res);
       res.redirect(303, '/');
     } catch {
       res.redirect(303, '/login?error=google');
@@ -76,8 +107,14 @@ export class AuthController {
   @Public()
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @Post('register')
-  async register(@Body() dto: RegisterDto, @Ip() ip: string, @Res({ passthrough: true }) res: Response) {
-    setAuthCookies(res, await this.auth.register(dto, ip));
+  async register(
+    @Body() dto: RegisterDto,
+    @Ip() ip: string,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    setAuthCookies(res, await this.auth.register(dto, ip, await this.guestOf(req)));
+    clearGuestCookies(res);
     return { ok: true };
   }
 
@@ -85,8 +122,9 @@ export class AuthController {
   @Throttle(CREDENTIALS_THROTTLE)
   @HttpCode(200)
   @Post('login')
-  async login(@Body() dto: LoginDto, @Ip() ip: string, @Res({ passthrough: true }) res: Response) {
-    setAuthCookies(res, await this.auth.login(dto, ip));
+  async login(@Body() dto: LoginDto, @Ip() ip: string, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    setAuthCookies(res, await this.auth.login(dto, ip, await this.guestOf(req)));
+    clearGuestCookies(res);
     return { ok: true };
   }
 
@@ -95,7 +133,7 @@ export class AuthController {
   @Post('refresh')
   async refresh(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
     try {
-      const token = (req.cookies as Record<string, string | undefined> | undefined)?.[REFRESH_COOKIE];
+      const token = cookie(req, REFRESH_COOKIE);
       setAuthCookies(res, await this.auth.refresh(token));
       return { ok: true };
     } catch (e) {
