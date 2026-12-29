@@ -9,7 +9,11 @@ interface Props {
   spreadType: SpreadType;
   cards: DrawnCard[];
   shorts: Record<number, string>;
+  /** How the cards connect (five-card spread). */
+  together?: string;
   answer: string;
+  /** One concrete thing to do; missing in older readings. */
+  step?: string;
   streaming: boolean;
   error?: string | null;
   onRetry?: () => void;
@@ -40,6 +44,14 @@ function Paragraphs({ text }: { text: string }) {
   );
 }
 
+function SectionTitle({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="ornament mb-4 font-display text-sm uppercase tracking-[0.3em]">
+      <span className="gold-text">{children}</span>
+    </div>
+  );
+}
+
 function Pending({ label }: { label: string }) {
   return (
     <div className="space-y-2" aria-label={label}>
@@ -49,7 +61,7 @@ function Pending({ label }: { label: string }) {
   );
 }
 
-export function ReadingText({ spreadType, cards, shorts, answer, streaming, error, onRetry, lang, answerTitle }: Props) {
+export function ReadingText({ spreadType, cards, shorts, together, answer, step, streaming, error, onRetry, lang, answerTitle }: Props) {
   const spread = SPREADS[spreadType];
   const tr = (uk: string, en: string) => pick(lang, uk, en);
   return (
@@ -92,11 +104,18 @@ export function ReadingText({ spreadType, cards, shorts, answer, streaming, erro
         })}
       </div>
 
+      {together && !error && (
+        <section>
+          <SectionTitle>{tr('Як карти пов’язані', 'How the cards connect')}</SectionTitle>
+          <div className="border-l border-gold/40 pl-5 text-[1.0625rem] leading-[1.75] text-text/90">
+            <Paragraphs text={together} />
+          </div>
+        </section>
+      )}
+
       {(answer || streaming) && !error && (
         <section>
-          <div className="ornament mb-4 font-display text-sm uppercase tracking-[0.3em]">
-            <span className="gold-text">{answerTitle ?? tr('Відповідь карт', 'The cards’ answer')}</span>
-          </div>
+          <SectionTitle>{answerTitle ?? tr('Відповідь карт', 'The cards’ answer')}</SectionTitle>
           <div className="panel rounded-xl px-5 py-5 text-[1.0625rem] leading-[1.8] text-text sm:px-7 sm:py-6">
             {answer ? (
               <Paragraphs text={answer} />
@@ -109,6 +128,13 @@ export function ReadingText({ spreadType, cards, shorts, answer, streaming, erro
               </>
             )}
           </div>
+        </section>
+      )}
+
+      {step && !error && (
+        <section className="rounded-xl border border-gold/50 bg-gold/10 px-5 py-5 sm:px-7">
+          <h3 className="mb-1 font-display text-lg text-gold-bright">{tr('Ваш крок', 'Your step')}</h3>
+          <Paragraphs text={step} />
         </section>
       )}
 

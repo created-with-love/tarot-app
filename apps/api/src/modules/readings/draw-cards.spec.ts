@@ -78,6 +78,31 @@ describe('parseInterpretation', () => {
   });
 });
 
+describe('parseInterpretation: how the cards connect, and the step', () => {
+  it.each([
+    ['plain', '[1]\nперша\n[РАЗОМ]\nзв’язок\n[ВІДПОВІДЬ]\nтак\n[КРОК]\nзателефонуйте\n[ПІДСУМОК]\nНазва'],
+    [
+      'markdown-wrapped',
+      '**[1]** перша\n**[РАЗОМ]**\nзв’язок\n### [ВІДПОВІДЬ]\nтак\n**[КРОК]** зателефонуйте\n[ПІДСУМОК] Назва',
+    ],
+    ['English', '[1]\nперша\n[TOGETHER]\nзв’язок\n[ANSWER]\nтак\n[STEP]\nзателефонуйте\n[SUMMARY]\nНазва'],
+  ])('parses %s tags', (_, raw) => {
+    expect(parseInterpretation(raw)).toEqual({
+      cards: [{ position: 0, short: 'перша' }],
+      together: 'зв’язок',
+      answer: 'так',
+      step: 'зателефонуйте',
+      summary: 'Назва',
+    });
+  });
+
+  it('keeps prose starting with "Крок:" in the answer', () => {
+    const p = parseInterpretation('[ВІДПОВІДЬ]\nТак.\nКрок: сміливий, але ваш.');
+    expect(p.answer).toBe('Так.\nКрок: сміливий, але ваш.');
+    expect(p.step).toBeUndefined();
+  });
+});
+
 describe('drawCards with excluded cards', () => {
   it('never draws a card that is already on the table', () => {
     const taken = DECK.slice(0, 77).map((c) => c.id);

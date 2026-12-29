@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { getLang, getTr } from '@/lib/i18n-server';
-import { CONTACT_EMAIL, UPDATED } from '@/lib/site';
+import { CONTACT_EMAIL, PRIVACY_UPDATED } from '@/lib/site';
 
 export async function generateMetadata(): Promise<Metadata> {
   const { tr } = await getTr();
@@ -15,7 +15,7 @@ function PrivacyPageUk() {
   return (
     <>
       <h1>Політика конфіденційності</h1>
-      <p className="meta">Оновлено: {UPDATED.uk}</p>
+      <p className="meta">Оновлено: {PRIVACY_UPDATED.uk}</p>
 
       <p>
         «Аркана» — безкоштовний некомерційний застосунок для гадання на картах таро. Тут коротко і чесно описано, які
@@ -33,7 +33,7 @@ function PrivacyPageUk() {
 
       <h2>Хто обробляє дані</h2>
       <ul>
-        <li><b>Google Gemini:</b> для тлумачення ми надсилаємо ваше питання, карти, ім’я та знак зодіаку (якщо вказані). На безкоштовному ключі Аркани Google може використовувати такі запити для покращення своїх продуктів, тому <b>не пишіть у питаннях паролів, номерів документів, медичних чи інших чутливих даних</b>.</li>
+        <li><b>Google Gemini:</b> для тлумачення ми надсилаємо ваше питання, карти, ім’я (якщо вказане) і те, що обчислили з дати й часу народження: знак зодіаку, карту народження, карту року та денне чи нічне народження. Саму дату й час ми не надсилаємо. На безкоштовному ключі Аркани Google може використовувати такі запити для покращення своїх продуктів, тому <b>не пишіть у питаннях паролів, номерів документів, медичних чи інших чутливих даних</b>.</li>
         <li><b>Ваш провайдер AI</b> (Google, OpenAI або Anthropic), якщо ви підключили власний ключ: запити йдуть за умовами вашого акаунта в цього провайдера.</li>
         <li><b>Google</b>: якщо ви входите через Google, ми отримуємо ваше ім’я та email.</li>
         <li><b>Cloudflare Turnstile</b>: перевірка на бота під час реєстрації та входу.</li>
@@ -70,7 +70,7 @@ function PrivacyPageEn() {
   return (
     <>
       <h1>Privacy policy</h1>
-      <p className="meta">Updated: {UPDATED.en}</p>
+      <p className="meta">Updated: {PRIVACY_UPDATED.en}</p>
 
       <p>
         Arcana is a free, non-commercial tarot reading app. This page explains, briefly and honestly, what data we keep,
@@ -88,7 +88,7 @@ function PrivacyPageEn() {
 
       <h2>Who processes the data</h2>
       <ul>
-        <li><b>Google Gemini:</b> to interpret a reading we send your question, the cards, and your name and zodiac sign (if given). On Arcana’s free key Google may use such requests to improve its products, so <b>don’t put passwords, document numbers, medical or other sensitive data in your questions</b>.</li>
+        <li><b>Google Gemini:</b> to interpret a reading we send your question, the cards, your name (if given) and what we derive from your date and time of birth: zodiac sign, birth card, card of the year, and whether it was a day or night birth. The date and time themselves are never sent. On Arcana’s free key Google may use such requests to improve its products, so <b>don’t put passwords, document numbers, medical or other sensitive data in your questions</b>.</li>
         <li><b>Your AI provider</b> (Google, OpenAI or Anthropic) if you connected your own key: requests go under the terms of your account with that provider.</li>
         <li><b>Google</b>: if you sign in with Google, we receive your name and email.</li>
         <li><b>Cloudflare Turnstile</b>: the bot check at sign-up and sign-in.</li>

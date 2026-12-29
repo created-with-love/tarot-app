@@ -21,7 +21,11 @@ export interface DrawnCard {
 
 export interface Interpretation {
   cards: { position: number; short: string }[];
+  /** How the cards work together. Only the five-card spread has it, and only readings made since it was added. */
+  together?: string;
   answer: string;
+  /** One concrete thing to do. Missing in older readings. */
+  step?: string;
 }
 
 export interface ReadingDto {

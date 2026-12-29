@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { skipOnboarding } from './onboarding';
 
 test('a guest gets one reading without an account, and signing up keeps it', async ({ page }, info) => {
   await page.goto('/login');
@@ -8,8 +9,7 @@ test('a guest gets one reading without an account, and signing up keeps it', asy
   // The rules on the first visit, like for a new account; the profile step can be skipped.
   await expect(page.getByRole('heading', { name: 'Як питати карти' })).toBeVisible();
   await page.waitForTimeout(900);
-  await page.getByRole('button', { name: 'Зрозуміло' }).click();
-  await page.getByRole('button', { name: 'Пропустити' }).click();
+  await skipOnboarding(page);
   await expect(page.getByText('Гостьове гадання: одне, без реєстрації')).toBeVisible();
 
   const question = `Що принесе мені ця зима? (${info.project.name})`;

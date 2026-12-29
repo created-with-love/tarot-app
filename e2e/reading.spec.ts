@@ -36,11 +36,19 @@ test('invite → onboarding → reading → history', async ({ page }, info) => 
   await expect(page.getByRole('heading', { name: 'Як питати карти' })).toBeVisible();
   await page.waitForTimeout(900);
   await snap(page, '03-rules', p);
-  await page.getByRole('button', { name: 'Зрозуміло' }).click();
+  // One rule at a time: turn the card over, read it, put it away.
+  for (let i = 1; i <= 5; i++) {
+    await page.getByRole('button', { name: `Перегорнути карту ${i} з 5` }).click();
+    if (i === 1) await expect(page.getByRole('heading', { name: 'Питайте «як», а не «чи»' })).toBeVisible();
+    if (i === 2) await snap(page, '03b-rule', p);
+    await page.getByRole('button', { name: i < 5 ? 'Зрозуміло, далі' : 'До карт' }).click();
+  }
   await page.getByLabel('День').selectOption('2');
   await page.getByLabel('Місяць').selectOption('8');
   await page.getByLabel('Рік').fill('1993');
   await expect(page.getByText('Ваш знак:')).toContainText('Лев');
+  await expect(page.getByText('Ваша карта народження')).toBeVisible();
+  await expect(page.getByText('Ієрофант')).toBeVisible();
   await snap(page, '04-profile', p);
   await page.getByRole('button', { name: 'Зберегти' }).click();
 
@@ -60,6 +68,8 @@ test('invite → onboarding → reading → history', async ({ page }, info) => 
   await snap(page, '07-dealing', p);
   await expect(page.getByText('Відповідь карт')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole('button', { name: 'Нове питання' })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText('Як карти пов’язані')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Ваш крок' })).toBeVisible();
   await snap(page, '08-reading', p);
   await page.screenshot({ path: shots ? `${shots}/${p}-09-reading-full.png` : undefined, fullPage: true });
 
@@ -70,4 +80,5 @@ test('invite → onboarding → reading → history', async ({ page }, info) => 
   await page.goto(url);
   await expect(page.getByText('Відповідь карт')).toBeVisible();
   await expect(page.getByRole('heading', { name: '«Що мені варто знати про мій новий проєкт?»' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Ваш крок' })).toBeVisible();
 });

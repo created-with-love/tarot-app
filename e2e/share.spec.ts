@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { skipOnboarding } from './onboarding';
 
 test('share a reading publicly, preview it, then revoke the link', async ({ page, browser }, info) => {
   const shots = process.env.SHOTS_DIR;
@@ -9,8 +10,7 @@ test('share a reading publicly, preview it, then revoke the link', async ({ page
   await page.getByLabel(/Пароль/).fill('moonlight123');
   await page.getByRole('checkbox').check();
   await page.getByRole('button', { name: 'Створити акаунт' }).click();
-  await page.getByRole('button', { name: 'Зрозуміло' }).click();
-  await page.getByRole('button', { name: 'Пропустити' }).click();
+  await skipOnboarding(page);
 
   await page.getByLabel('Ваше питання').fill('Чого мені чекати від нового року?');
   await page.getByRole('radio', { name: '3 карти' }).click();

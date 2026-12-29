@@ -42,7 +42,9 @@ export function SharedReadingView({ reading }: { reading: SharedReadingDto }) {
         spreadType={reading.spreadType}
         cards={reading.cards}
         shorts={shorts}
+        together={reading.interpretation.together}
         answer={reading.interpretation.answer}
+        step={reading.interpretation.step}
         streaming={false}
         lang={rl}
       />

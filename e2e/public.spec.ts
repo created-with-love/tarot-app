@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { skipOnboarding } from './onboarding';
 import { execSync } from 'node:child_process';
 
 const shots = process.env.SHOTS_DIR;
@@ -29,8 +30,7 @@ test('open sign-up → limits → own key settings → delete account', async ({
   await snap(page, 'p01-register', p);
   await page.getByRole('button', { name: 'Створити акаунт' }).click();
 
-  await page.getByRole('button', { name: 'Зрозуміло' }).click();
-  await page.getByRole('button', { name: 'Пропустити' }).click();
+  await skipOnboarding(page);
   await expect(page.getByText('Безкоштовних гадань на сьогодні: 3 з 3')).toBeVisible();
   await snap(page, 'p02-home', p);
 
@@ -86,8 +86,7 @@ test('a saved key can be deleted from the database', async ({ page }, info) => {
   await page.getByLabel(/Пароль/).fill('starlight123');
   await page.getByRole('checkbox').check();
   await page.getByRole('button', { name: 'Створити акаунт' }).click();
-  await page.getByRole('button', { name: 'Зрозуміло' }).click();
-  await page.getByRole('button', { name: 'Пропустити' }).click();
+  await skipOnboarding(page);
 
   // Simulate a previously saved, active OpenAI key (no real provider call needed).
   const userId = psql(`SELECT id FROM "User" WHERE email='${email}'`);

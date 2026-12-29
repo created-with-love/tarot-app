@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { skipOnboarding } from './onboarding';
 
 // The question box grows with the text. The screen around it must stay put:
 // a vertically centred layout used to shift everything half a line per new line.
@@ -8,8 +9,7 @@ test('typing a long question does not move the page', async ({ page }, info) => 
   const res = await page.request.post('/api/auth/register', { data: { email, password: 'starlight123', name: 'Ліна' } });
   expect(res.ok()).toBeTruthy();
   await page.goto('/');
-  await page.getByRole('button', { name: 'Зрозуміло' }).click();
-  await page.getByRole('button', { name: 'Пропустити' }).click();
+  await skipOnboarding(page);
 
   const heading = page.getByRole('heading', { name: 'Вітаю, Ліна' });
   const input = page.getByLabel('Ваше питання');

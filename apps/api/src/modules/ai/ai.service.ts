@@ -117,7 +117,7 @@ export class AiService implements OnModuleInit {
   ): AsyncGenerator<string> {
     const lang = req.lang ?? 'uk';
     const prompt = buildUserPrompt(req.question, req.spreadType, req.cards, req.user, lang, req.context);
-    const system = systemPrompt(lang);
+    const system = systemPrompt(lang, req.spreadType);
 
     if (own) {
       yield* this.run(this.adapters[own.provider], own.apiKey, [own.model], system, prompt, served, true, onRestart);

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { skipOnboarding } from './onboarding';
 
 const shots = process.env.SHOTS_DIR;
 
@@ -14,8 +15,7 @@ async function signUp(page: Page, name: string, labels: { name: RegExp; password
 
 test('ask a follow-up question: one more card with the reading as context', async ({ page }, info) => {
   await signUp(page, 'Марта', { name: /Як до вас звертатися/, password: /Пароль/, submit: 'Створити акаунт' });
-  await page.getByRole('button', { name: 'Зрозуміло' }).click();
-  await page.getByRole('button', { name: 'Пропустити' }).click();
+  await skipOnboarding(page);
 
   await page.getByLabel('Ваше питання').fill('Чи варто мені змінити роботу?');
   await page.getByRole('radio', { name: '3 карти' }).click();
@@ -53,8 +53,8 @@ test.describe('in English', () => {
   test('the interface and the reading follow the browser language; the switch changes it', async ({ page }, info) => {
     await signUp(page, 'Anna', { name: /What should we call you/, password: /Password/, submit: 'Create account' });
     await expect(page.getByRole('heading', { name: 'How to ask the cards' })).toBeVisible();
-    await page.getByRole('button', { name: 'Got it' }).click();
-    await page.getByRole('button', { name: 'Skip' }).click();
+    await page.getByRole('button', { name: 'Skip the rules' }).click();
+    await page.getByRole('button', { name: 'Skip', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Welcome, Anna' })).toBeVisible();
 
     await page.getByLabel('Your question').fill('What should I know about my new project?');

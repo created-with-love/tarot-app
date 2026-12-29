@@ -1,5 +1,14 @@
-import { ANSWER_TAG, ANSWER_TAG_EN, DECK, SUMMARY_TAG, type DrawnCard } from '@tarot/shared';
-import { buildUserPrompt, type FollowUpContext } from './prompt';
+import {
+  ANSWER_TAG,
+  ANSWER_TAG_EN,
+  DECK,
+  STEP_TAG_EN,
+  SUMMARY_TAG,
+  TOGETHER_TAG,
+  TOGETHER_TAG_EN,
+  type DrawnCard,
+} from '@tarot/shared';
+import { buildUserPrompt, systemPrompt, type FollowUpContext } from './prompt';
 
 const card = (i: number, position: number, reversed = false): DrawnCard => ({
   cardId: DECK[i].id,
@@ -42,5 +51,37 @@ describe('buildUserPrompt', () => {
     const prompt = buildUserPrompt('What next?', 'CLARIFY', [card(30, 0)], {}, 'en', earlier);
     expect(numbered(prompt)).toHaveLength(1);
     expect(prompt.trim().split('\n').at(-1)).toContain(ANSWER_TAG_EN);
+  });
+
+  it('gives the profile and the patterns of the spread as facts', () => {
+    const user = {
+      name: 'Олена',
+      zodiacSign: 'Лев',
+      birthCardId: 'major-05',
+      yearCardId: 'major-11',
+      born: 'night' as const,
+    };
+    const prompt = buildUserPrompt('Питання?', 'THREE', [card(1, 0), card(2, 1), card(5, 2)], user);
+    expect(prompt).toContain('- Карта народження (вдача): Ієрофант');
+    expect(prompt).toContain('- Карта року (тема цього року): Справедливість');
+    expect(prompt).toContain('- Ближче спершу тихо розібратися наодинці');
+    expect(prompt).not.toContain('Народження:');
+    expect(prompt).toContain('Ієрофант — карта народження цієї людини');
+    expect(prompt).toContain('Старших арканів: 3 з 3');
+  });
+
+  // Regression: with no name in the prompt, a model greeted the person as "Олексе".
+  it('says outright that a guest has no name', () => {
+    const prompt = buildUserPrompt('Питання?', 'ONE', [card(1, 0)], { name: '' });
+    expect(prompt).toContain("Ім'я: не вказано");
+    expect(prompt).not.toContain('Знак зодіаку');
+  });
+
+  it('asks how the cards connect only in the five-card spread', () => {
+    const five = [0, 1, 2, 3, 4].map((i) => card(i + 30, i));
+    expect(buildUserPrompt('Питання?', 'PATH', five, {})).toContain(TOGETHER_TAG);
+    expect(systemPrompt('uk', 'PATH')).toContain(TOGETHER_TAG);
+    expect(systemPrompt('en', 'THREE')).not.toContain(TOGETHER_TAG_EN);
+    expect(systemPrompt('en', 'THREE')).toContain(STEP_TAG_EN);
   });
 });
