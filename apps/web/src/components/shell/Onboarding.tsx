@@ -6,25 +6,26 @@ import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { useApp } from './AppContext';
 import { BirthFields, partsFromValues, toValues } from './BirthFields';
+import { ROMAN, RuleDeck, type Rule } from './RuleDeck';
 import { useI18n } from '@/lib/i18n';
 
-const RULES_UK: [string, string][] = [
-  ['Питайте відкрито', 'Замість «Чи вийду я заміж?» спитайте «Що мені варто знати про мої стосунки?». Таро показує шлях, а не ставить вироки «так» чи «ні».'],
-  ['Одне питання — одна тема', 'Не змішуйте роботу, кохання й переїзд в одному гаданні. Так відповідь буде ясною.'],
-  ['Питайте про себе', 'Карти найкраще говорять про ваші дії й почуття. «Як мені поводитися з колегою?» краще, ніж «Що він про мене думає?».'],
-  ['Задайте часовий горизонт', '«…у найближчі три місяці» допомагає картам зосередитися.'],
-  ['Не перепитуйте одразу', 'Якщо відповідь не сподобалась, дайте їй час. Повторне гадання на те саме питання лише заплутує. Краще поставте уточнююче питання — карти додадуть ще одну карту до розкладу.'],
+const RULES_UK: Rule[] = [
+  { title: 'Питайте «як», а не «чи»', text: '«Як мені знайти роботу до душі?» дасть більше, ніж «Чи знайду я роботу?».' },
+  { title: 'Одне питання — одна тема', text: 'Робота, кохання й переїзд — це три різні гадання.' },
+  { title: 'Питайте про себе', text: 'Не «Що він про мене думає?», а «Як мені краще з ним поговорити?».' },
+  { title: 'Додайте строк', text: '«…у найближчі три місяці» — і відповідь стане чіткішою.' },
+  { title: 'Не перепитуйте те саме', text: 'Щось незрозуміло? Натисніть «Уточнити» під гаданням, і карти додадуть ще одну.' },
 ];
 
-const RULES_EN: [string, string][] = [
-  ['Ask open questions', 'Instead of “Will I get married?” ask “What should I know about my relationship?”. Tarot shows a path, not a yes-or-no verdict.'],
-  ['One question, one topic', 'Don’t mix work, love and a move in one reading. That keeps the answer clear.'],
-  ['Ask about yourself', 'The cards speak best about your own actions and feelings. “How should I deal with my colleague?” beats “What does he think of me?”.'],
-  ['Set a time frame', '“…in the next three months” helps the cards focus.'],
-  ['Don’t ask again right away', 'If you didn’t like the answer, give it time. Asking the same question again only muddles things. Ask a follow-up instead — one more card will join the spread.'],
+const RULES_EN: Rule[] = [
+  { title: 'Ask “how”, not “will I”', text: '“How can I find work I enjoy?” tells you more than “Will I find a job?”.' },
+  { title: 'One question, one topic', text: 'Work, love and a move are three different readings.' },
+  { title: 'Ask about yourself', text: 'Not “What does he think of me?” but “How do I best talk to him?”.' },
+  { title: 'Add a time frame', text: '“…in the next three months” makes the answer clearer.' },
+  { title: 'Don’t ask the same thing twice', text: 'Something unclear? Press “Ask a follow-up” under the reading and one more card joins it.' },
 ];
 
-/** First-visit rules scroll, followed by the optional profile step. */
+/** On the first visit: the rules card by card, then the optional profile step. Later: the rules as a list. */
 export function Onboarding({ profileOnly, onClose }: { profileOnly?: boolean; onClose: () => void }) {
   const { user, setUser } = useApp();
   const { tr, lang } = useI18n();
@@ -59,29 +60,35 @@ export function Onboarding({ profileOnly, onClose }: { profileOnly?: boolean; on
           {step === 'rules' ? (
             <motion.div key="rules" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
               <h2 className="text-center font-display text-3xl gold-text">{tr('Як питати карти', 'How to ask the cards')}</h2>
-              <div className="ornament my-4 text-sm">✦</div>
-              <ol className="space-y-4">
-                {RULES.map(([title, text], i) => (
-                  <motion.li
-                    key={title}
-                    className="flex gap-4"
-                    initial={{ opacity: 0, x: -10 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    transition={{ delay: 0.1 + i * 0.1 }}
-                  >
-                    <span className="w-8 shrink-0 text-right font-display text-2xl leading-none text-gold-dim">{['I', 'II', 'III', 'IV', 'V'][i]}</span>
-                    <div>
-                      <div className="font-display text-lg text-gold-bright">{title}</div>
-                      <p className="text-text/85">{text}</p>
-                    </div>
-                  </motion.li>
-                ))}
-              </ol>
-              <div className="mt-8 flex justify-center">
-                <button className="btn-gold" onClick={() => (firstTime ? setStep('profile') : onClose())}>
-                  {firstTime ? tr('Зрозуміло', 'Got it') : tr('Закрити', 'Close')}
-                </button>
-              </div>
+              {firstTime ? (
+                <RuleDeck rules={RULES} onDone={() => setStep('profile')} />
+              ) : (
+                <>
+                  <div className="ornament my-4 text-sm">✦</div>
+                  <ol className="space-y-4">
+                    {RULES.map(({ title, text }, i) => (
+                      <motion.li
+                        key={title}
+                        className="flex gap-4"
+                        initial={{ opacity: 0, x: -10 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        transition={{ delay: 0.1 + i * 0.1 }}
+                      >
+                        <span className="w-8 shrink-0 text-right font-display text-2xl leading-none text-gold-dim">{ROMAN[i]}</span>
+                        <div>
+                          <div className="font-display text-lg text-gold-bright">{title}</div>
+                          <p className="text-text/85">{text}</p>
+                        </div>
+                      </motion.li>
+                    ))}
+                  </ol>
+                  <div className="mt-8 flex justify-center">
+                    <button className="btn-gold" onClick={onClose}>
+                      {tr('Закрити', 'Close')}
+                    </button>
+                  </div>
+                </>
+              )}
             </motion.div>
           ) : (
             <ProfileStep key="profile" user={user} firstTime={firstTime} onSaved={(u) => { setUser(u); onClose(); }} onCancel={onClose} />
@@ -140,7 +147,10 @@ function ProfileStep({
     >
       <h2 className="text-center font-display text-3xl gold-text">{tr('Трохи про вас', 'A little about you')}</h2>
       <p className="mt-2 text-center italic text-muted">
-        {tr('Необов’язково. Знак зодіаку допомагає картам говорити особистіше.', 'Optional. Your zodiac sign helps the cards speak more personally.')}
+        {tr(
+          'Необов’язково. За датою ми знайдемо вашу карту народження й карту року, і тлумачення спиратимуться на них.',
+          'Optional. Your date gives us your birth card and your card of the year, and your readings will draw on them.',
+        )}
       </p>
       <div className="mt-6 space-y-4">
         <label className="block">

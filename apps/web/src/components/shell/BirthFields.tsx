@@ -1,6 +1,6 @@
 "use client";
 
-import { zodiacName, zodiacSign, type Lang } from "@tarot/shared";
+import { birthCardId, cardMeaning, cardName, getCard, zodiacName, zodiacSign, type Lang } from "@tarot/shared";
 import { useId } from "react";
 import { useI18n } from "@/lib/i18n";
 
@@ -118,6 +118,12 @@ export function BirthFields({
         )
       : null;
 
+  const values = toValues(value, lang);
+  const birthCard =
+    "birthDate" in values && values.birthDate
+      ? getCard(birthCardId(values.birthDate)!)
+      : undefined;
+
   return (
     <div className="space-y-4">
       <fieldset>
@@ -163,6 +169,17 @@ export function BirthFields({
             </>
           )}
         </p>
+        {birthCard && (
+          <div className="mt-2 flex items-center gap-4 rounded-xl border border-gold/25 bg-gold/5 p-3">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={`/cards/${birthCard.id}.webp`} alt="" className="h-24 rounded-md" />
+            <div>
+              <div className="text-sm text-muted">{tr("Ваша карта народження", "Your birth card")}</div>
+              <div className="font-display text-xl text-gold-bright">{cardName(birthCard, lang)}</div>
+              <p className="text-sm text-text/85">{cardMeaning(birthCard, false, lang)}</p>
+            </div>
+          </div>
+        )}
       </fieldset>
 
       <fieldset>
@@ -213,6 +230,12 @@ export function BirthFields({
             </button>
           )}
         </div>
+        <p className="mt-1.5 text-sm text-muted">
+          {tr(
+            "Денне чи нічне народження підкаже, яка порада вам ближча: діяти відкрито чи спершу розібратися наодинці.",
+            "A day or night birth hints which advice suits you: act openly or first sort it out alone.",
+          )}
+        </p>
       </fieldset>
     </div>
   );

@@ -17,11 +17,8 @@ export interface Spread {
 export const SPREADS: Record<SpreadType, Spread> = {
   ONE: {
     type: 'ONE',
-    title: { uk: 'Одна карта', en: 'One card' },
-    description: {
-      uk: 'Коротка порада на сьогодні або відповідь на просте питання',
-      en: 'Quick advice for today or an answer to a simple question',
-    },
+    title: { uk: 'Порада', en: 'Advice' },
+    description: { uk: 'Одна головна думка або порада на сьогодні', en: 'One key thought or advice for today' },
     positions: [
       {
         name: { uk: 'Відповідь', en: 'Answer' },
@@ -31,8 +28,11 @@ export const SPREADS: Record<SpreadType, Spread> = {
   },
   THREE: {
     type: 'THREE',
-    title: { uk: 'Три карти', en: 'Three cards' },
-    description: { uk: 'Минуле, теперішнє і майбутнє ситуації', en: 'The past, present and future of the situation' },
+    title: { uk: 'Розвиток', en: 'Direction' },
+    description: {
+      uk: 'Звідки взялася ситуація, що відбувається зараз і куди вона рухається',
+      en: 'Where the situation came from, what is happening now and where it is heading',
+    },
     positions: [
       { name: { uk: 'Минуле', en: 'Past' }, meaning: { uk: 'що привело до ситуації', en: 'what led to the situation' } },
       { name: { uk: 'Теперішнє', en: 'Present' }, meaning: { uk: 'що відбувається зараз', en: 'what is happening now' } },
@@ -41,19 +41,19 @@ export const SPREADS: Record<SpreadType, Spread> = {
   },
   PATH: {
     type: 'PATH',
-    title: { uk: 'Шлях', en: 'Path' },
+    title: { uk: 'Рішення', en: 'Decision' },
     description: {
-      uk: 'Глибший розклад з порадою і ймовірним результатом',
-      en: 'A deeper spread with advice and a likely outcome',
+      uk: 'Що насправді тримає, як цьому зарадити і до чого це приведе',
+      en: 'What really holds you back, what to do about it and where that leads',
     },
     positions: [
       { name: { uk: 'Суть', en: 'Heart' }, meaning: { uk: 'серце питання', en: 'the heart of the question' } },
-      { name: { uk: 'Перешкода', en: 'Obstacle' }, meaning: { uk: 'що заважає', en: 'what stands in the way' } },
+      { name: { uk: 'Перешкода', en: 'Obstacle' }, meaning: { uk: 'що заважає зрушити з місця', en: 'what keeps you from moving' } },
       {
         name: { uk: 'Прихований вплив', en: 'Hidden influence' },
-        meaning: { uk: 'що діє непомітно', en: 'what works unseen' },
+        meaning: { uk: 'чого людина ще не помічає', en: 'what the person has not noticed yet' },
       },
-      { name: { uk: 'Порада', en: 'Advice' }, meaning: { uk: 'як варто діяти', en: 'how to act' } },
+      { name: { uk: 'Порада', en: 'Advice' }, meaning: { uk: 'як зняти перешкоду', en: 'how to clear the obstacle' } },
       {
         name: { uk: 'Результат', en: 'Outcome' },
         meaning: { uk: 'ймовірний підсумок, якщо слідувати пораді', en: 'the likely result if the advice is followed' },

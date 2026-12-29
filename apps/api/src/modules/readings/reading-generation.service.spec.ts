@@ -18,7 +18,7 @@ const reading = (ownKey: boolean) => ({
   lang: 'en',
   createdAt: new Date(),
   cards: [],
-  user: { name: null, zodiacSign: null },
+  user: { name: '', zodiacSign: null, birthDate: null, birthTime: null },
 });
 
 function setup(ownKey: boolean, own: unknown) {

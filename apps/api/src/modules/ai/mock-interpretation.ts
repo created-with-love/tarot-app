@@ -1,4 +1,16 @@
-import { ANSWER_TAG, ANSWER_TAG_EN, cardMeaning, cardName, getCard, SUMMARY_TAG, SUMMARY_TAG_EN } from '@tarot/shared';
+import {
+  ANSWER_TAG,
+  ANSWER_TAG_EN,
+  cardMeaning,
+  cardName,
+  getCard,
+  STEP_TAG,
+  STEP_TAG_EN,
+  SUMMARY_TAG,
+  SUMMARY_TAG_EN,
+  TOGETHER_TAG,
+  TOGETHER_TAG_EN,
+} from '@tarot/shared';
 import type { InterpretRequest } from './ai.types';
 
 const WORD_DELAY_MS = 15;
@@ -26,12 +38,22 @@ export async function* mockInterpretation(req: InterpretRequest): AsyncGenerator
       ? ' This clarifies the earlier reading.'
       : ' Це уточнення до попереднього гадання.'
     : '';
+  if (req.spreadType === 'PATH') {
+    parts.push(
+      en
+        ? `${TOGETHER_TAG_EN}\nThe advice clears the obstacle, and that opens the way to the outcome.`
+        : `${TOGETHER_TAG}\nПорада знімає перешкоду, і це відкриває шлях до результату.`,
+    );
+  }
   parts.push(
     en
       ? `${ANSWER_TAG_EN}\nThe cards suggest looking at your question “${req.question}” calmly and honestly.${context} ` +
           'This is a test interpretation: add GEMINI_API_KEY to get a real answer.'
       : `${ANSWER_TAG}\nКарти радять поглянути на ваше питання «${req.question}» спокійно і чесно.${context} ` +
           'Це тестове тлумачення: додайте GEMINI_API_KEY, щоб отримати справжню відповідь.',
+    en
+      ? `${STEP_TAG_EN}\nWrite down one thing you can do today.`
+      : `${STEP_TAG}\nЗапишіть одну справу, яку можна зробити сьогодні.`,
     `${en ? SUMMARY_TAG_EN : SUMMARY_TAG}\n${req.question.slice(0, 40)}`,
   );
   for (const word of parts.join('\n').split(/(?<=\s)/)) {

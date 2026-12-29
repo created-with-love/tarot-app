@@ -1,5 +1,6 @@
 import type { DrawnCard, Lang, SpreadType } from '@tarot/shared';
-import type { FollowUpContext, PromptUser } from './prompt';
+import type { FollowUpContext } from './prompt';
+import type { PromptUser } from './prompt-user';
 import type { ProviderId } from './providers/provider-adapter';
 
 export interface InterpretRequest {

@@ -7,6 +7,7 @@ import { AiKeyError, OwnKeyMissingError } from '../ai/ai.errors';
 import { AiService } from '../ai/ai.service';
 import type { ServedBy } from '../ai/ai.types';
 import type { FollowUpContext } from '../ai/prompt';
+import { toPromptUser } from '../ai/prompt-user';
 import { KeysService } from '../keys/keys.service';
 import { interpretationErrorMessage } from './interpretation-error-message';
 import { interpretationOf, toReadingDto } from './readings.mapper';
@@ -36,7 +37,7 @@ export class ReadingGenerationService {
   async stream(userId: string, id: string, emit: EmitStreamEvent): Promise<void> {
     const reading = await this.prisma.reading.findFirst({
       where: { id, userId },
-      include: { cards: true, user: { select: { name: true, zodiacSign: true } } },
+      include: { cards: true, user: { select: { name: true, zodiacSign: true, birthDate: true, birthTime: true } } },
     });
     if (!reading) return emit({ type: 'error', message: tr('Гадання не знайдено', 'Reading not found') });
     if (reading.status === 'done') return emit({ type: 'done', reading: toReadingDto(reading) });
@@ -56,7 +57,7 @@ export class ReadingGenerationService {
           question: reading.question,
           spreadType: reading.spreadType,
           cards: dto.cards,
-          user: reading.user,
+          user: toPromptUser(reading.user, reading.createdAt),
           lang: dto.lang,
           context,
         },
@@ -90,7 +91,12 @@ export class ReadingGenerationService {
           provider: served.provider ?? null,
           model: served.model ?? null,
           summary: parsed.summary || reading.question.slice(0, 60),
-          interpretation: { cards, answer: parsed.answer },
+          interpretation: {
+            cards,
+            ...(parsed.together && { together: parsed.together }),
+            answer: parsed.answer,
+            ...(parsed.step && { step: parsed.step }),
+          },
         },
         include: { cards: true },
       });

@@ -6,6 +6,7 @@ import { Mic, MicOff, Sparkles } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '@/lib/i18n';
+import { quote } from '@/lib/i18n-core';
 import { SPEECH_ERRORS_EN, SPEECH_ERRORS_UK, useSpeech } from '@/lib/useSpeech';
 
 type Pair = [uk: string, en: string];
@@ -15,40 +16,24 @@ const CHIP: Partial<Record<SpreadType, Pair>> = {
   PATH: ['5 карт', '5 cards'],
 };
 
-const HINT: Partial<Record<SpreadType, { title: Pair; text: Pair }>> = {
+/** What each spread is for, in the words of someone choosing: when to take it, and a question it suits. */
+const HINT: Partial<Record<SpreadType, { when: Pair; example: Pair }>> = {
   ONE: {
-    title: ['Одна карта', 'One card'],
-    text: [
-      'Коротка відповідь або порада на сьогодні. Для простого, конкретного питання.',
-      'A short answer or advice for today. For a simple, specific question.',
-    ],
+    when: ['Коли потрібна одна ясна думка, швидко.', 'When you need one clear thought, quickly.'],
+    example: ['На що мені звернути увагу сьогодні?', 'What should I pay attention to today?'],
   },
   THREE: {
-    title: ['Три карти', 'Three cards'],
-    text: [
-      'Минуле · теперішнє · майбутнє. Показує, звідки росте ситуація і куди вона веде.',
-      'Past · present · future. Shows where the situation comes from and where it is heading.',
-    ],
+    when: ['Коли хочете зрозуміти, до чого все йде.', 'When you want to see where things are going.'],
+    example: ['Куди рухаються мої стосунки?', 'Where is my relationship heading?'],
   },
   PATH: {
-    title: ['Шлях — п’ять карт', 'Path — five cards'],
-    text: [
-      'Суть · перешкода · прихований вплив · порада · результат. Для складного питання, у якому хочеться розібратися глибше.',
-      'Heart · obstacle · hidden influence · advice · outcome. For a complex question you want to explore in depth.',
+    when: [
+      'Коли стоїте перед вибором або застрягли. Найдокладніше гадання: ще й покаже, як карти пов’язані.',
+      'When you face a choice or feel stuck. The most detailed reading: it also shows how the cards connect.',
     ],
+    example: ['Що заважає мені змінити роботу?', 'What is stopping me from changing jobs?'],
   },
 };
-
-/** Tiny fan of card silhouettes showing how many cards a spread uses. */
-function MiniCards({ n }: { n: number }) {
-  return (
-    <span className="inline-flex items-end gap-[2px]" aria-hidden>
-      {Array.from({ length: n }, (_, i) => (
-        <span key={i} className="h-[11px] w-[7px] rounded-[1.5px] border border-current opacity-80" />
-      ))}
-    </span>
-  );
-}
 
 interface Props {
   onAsk: (question: string, spread: SpreadType) => void;
@@ -129,8 +114,8 @@ export function QuestionInput({ onAsk, disabled }: Props) {
                     : 'border-line text-muted hover:border-gold/40 hover:text-text',
                 )}
               >
-                <MiniCards n={SPREADS[t].positions.length} />
-                {tr(...CHIP[t]!)}
+                {SPREADS[t].title[lang]}
+                <span className="opacity-70">· {tr(...CHIP[t]!)}</span>
               </button>
             ))}
           </div>
@@ -155,18 +140,31 @@ export function QuestionInput({ onAsk, disabled }: Props) {
           </div>
         </div>
       </div>
-      <div className="mt-3 min-h-[3.2em] px-2 text-center text-[15px] leading-snug" aria-live="polite">
+      <div className="mt-3 min-h-[8.5em] px-2 text-center text-[15px] leading-snug sm:min-h-[6.5em]" aria-live="polite">
         <AnimatePresence mode="wait">
-          <motion.p
+          <motion.div
             key={spread}
             initial={{ opacity: 0, y: 4 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -4 }}
             transition={{ duration: 0.2 }}
-            className="text-muted"
+            className="space-y-1.5 text-muted"
           >
-            <span className="font-display text-gold">{tr(...HINT[spread]!.title)}.</span> {tr(...HINT[spread]!.text)}
-          </motion.p>
+            <p className="text-text/90">{tr(...HINT[spread]!.when)}</p>
+            <p className="font-display text-sm tracking-wide text-gold">
+              {SPREADS[spread].positions.map((p) => p.name[lang]).join(' · ')}
+            </p>
+            <button
+              type="button"
+              className="italic underline decoration-gold/40 underline-offset-4 hover:text-text"
+              onClick={() => {
+                setText(tr(...HINT[spread]!.example));
+                area.current?.focus();
+              }}
+            >
+              {tr('Наприклад:', 'For example:')} {quote(tr(...HINT[spread]!.example), lang)}
+            </button>
+          </motion.div>
         </AnimatePresence>
       </div>
       {speech.error && <p className="mt-2 text-center text-sm text-danger">{speech.error}</p>}

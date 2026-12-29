@@ -62,7 +62,8 @@ function FollowUp({ initial, fresh, onSettled }: { initial: ReadingDto; fresh: b
           spreadType="CLARIFY"
           cards={reading.cards}
           shorts={shorts}
-          answer={saved?.answer ?? parsed.answer}
+          answer={(saved ?? parsed).answer}
+          step={(saved ?? parsed).step}
           streaming={stream.streaming}
           error={stream.error}
           onRetry={() => open(reading.id)}

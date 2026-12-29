@@ -134,7 +134,7 @@ export function Oracle({ readingId }: { readingId?: string }) {
   const shorts: Record<number, string> = {};
   const saved = reading?.interpretation;
   for (const c of saved?.cards ?? parsed.cards) shorts[c.position] = c.short;
-  const answer = saved?.answer ?? parsed.answer;
+  const { together, answer, step } = saved ?? parsed;
 
   return (
     <div className="mx-auto flex min-h-full w-full max-w-4xl shrink-0 flex-col px-4 pb-[calc(4rem+env(safe-area-inset-bottom))] sm:px-8">
@@ -214,7 +214,9 @@ export function Oracle({ readingId }: { readingId?: string }) {
                 spreadType={reading.spreadType}
                 cards={reading.cards}
                 shorts={shorts}
+                together={together}
                 answer={answer}
+                step={step}
                 streaming={streaming}
                 error={error}
                 onRetry={() => openStream(reading.id)}
