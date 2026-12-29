@@ -22,7 +22,7 @@
     "dev": "nest start --watch",
     "postinstall": "prisma generate",
     "db:migrate": "prisma migrate dev",
-    "db:deploy": "prisma migrate deploy",
+    "db:deploy": "prisma migrate deploy || (sleep 5 && prisma migrate deploy) || (sleep 15 && prisma migrate deploy)",
     "invite": "tsx scripts/create-invite.ts"
   },
   "dependencies": {
