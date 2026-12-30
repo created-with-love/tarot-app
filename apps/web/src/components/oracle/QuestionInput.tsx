@@ -1,11 +1,12 @@
 'use client';
 
-import { SPREADS, SPREAD_TYPES, type SpreadType } from '@tarot/shared';
+import { HORIZONS, SPREADS, SPREAD_TYPES, type Horizon, type SpreadType } from '@tarot/shared';
 import clsx from 'clsx';
 import { Mic, MicOff, Sparkles } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '@/lib/i18n';
+import { HORIZON_LABEL } from '@/lib/horizons';
 import { quote } from '@/lib/i18n-core';
 import { SPEECH_ERRORS_EN, SPEECH_ERRORS_UK, useSpeech } from '@/lib/useSpeech';
 
@@ -36,7 +37,7 @@ const HINT: Partial<Record<SpreadType, { when: Pair; example: Pair }>> = {
 };
 
 interface Props {
-  onAsk: (question: string, spread: SpreadType) => void;
+  onAsk: (question: string, spread: SpreadType, horizon: Horizon) => void;
   disabled?: boolean;
 }
 
@@ -44,6 +45,7 @@ export function QuestionInput({ onAsk, disabled }: Props) {
   const { tr, lang, locale } = useI18n();
   const [text, setText] = useState('');
   const [spread, setSpread] = useState<SpreadType>('THREE');
+  const [horizon, setHorizon] = useState<Horizon>('NOW');
   const base = useRef('');
   const area = useRef<HTMLTextAreaElement>(null);
   const speech = useSpeech(
@@ -63,7 +65,7 @@ export function QuestionInput({ onAsk, disabled }: Props) {
   const submit = () => {
     if (!valid || disabled) return;
     speech.stop();
-    onAsk(text.trim(), spread);
+    onAsk(text.trim(), spread, horizon);
   };
 
   const toggleMic = () => {
@@ -139,6 +141,30 @@ export function QuestionInput({ onAsk, disabled }: Props) {
             </button>
           </div>
         </div>
+      </div>
+      <div
+        className="mt-3 flex flex-wrap items-center justify-center gap-x-1 gap-y-1 text-[15px]"
+        role="radiogroup"
+        aria-label={tr('На який час', 'Time span')}
+      >
+        <span className="mr-1 text-muted" aria-hidden>
+          {tr('На який час:', 'Time span:')}
+        </span>
+        {HORIZONS.map((h) => (
+          <button
+            key={h}
+            type="button"
+            role="radio"
+            aria-checked={horizon === h}
+            onClick={() => setHorizon(h)}
+            className={clsx(
+              'rounded-full px-3 py-1 font-display text-[13px] tracking-wide transition-colors',
+              horizon === h ? 'bg-gold/15 text-gold-bright' : 'text-muted hover:text-text',
+            )}
+          >
+            {tr(...HORIZON_LABEL[h])}
+          </button>
+        ))}
       </div>
       <div className="mt-3 min-h-[8.5em] px-2 text-center text-[15px] leading-snug sm:min-h-[6.5em]" aria-live="polite">
         <AnimatePresence mode="wait">

@@ -2,6 +2,7 @@ import { ConflictException, Injectable, NotFoundException } from '@nestjs/common
 import {
   MAX_FOLLOW_UPS,
   SPREADS,
+  type Horizon,
   type Lang,
   type ReadingDto,
   type ReadingListItem,
@@ -14,6 +15,13 @@ import { drawCards } from './draw-cards';
 import { ReadingLimitsService } from './reading-limits.service';
 import { toReadingDto, type ReadingWithCards } from './readings.mapper';
 
+interface NewReading {
+  question: string;
+  spreadType: SpreadType;
+  horizon: Horizon;
+  lang: Lang;
+}
+
 /**
  * Creating, listing and deleting readings. A new reading only has its cards drawn;
  * the interpretation is generated when the client opens its stream (ReadingGenerationService).
@@ -25,7 +33,7 @@ export class ReadingsService {
     private readonly limits: ReadingLimitsService,
   ) {}
 
-  async create(userId: string, question: string, spreadType: SpreadType, lang: Lang): Promise<ReadingDto> {
+  async create(userId: string, { question, spreadType, horizon, lang }: NewReading): Promise<ReadingDto> {
     const reading = await this.limits.withUserLock(userId, async (tx) => {
       const ownKey = await this.limits.assertWithinLimit(userId, tx);
       return tx.reading.create({
@@ -33,6 +41,7 @@ export class ReadingsService {
           userId,
           question: question.trim(),
           spreadType,
+          horizon,
           lang,
           ownKey: !!ownKey,
           provider: ownKey?.provider ?? null,
@@ -113,6 +122,7 @@ export class ReadingsService {
         parentId: root.id,
         question: question.trim(),
         spreadType: 'CLARIFY',
+        horizon: root.horizon,
         lang: root.lang,
         ownKey: !!ownKey,
         provider: ownKey?.provider ?? null,

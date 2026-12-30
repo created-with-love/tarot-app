@@ -15,6 +15,7 @@ const reading = (ownKey: boolean) => ({
   parentId: null,
   question: 'Will it work?',
   spreadType: 'ONE_CARD',
+  horizon: 'NOW',
   lang: 'en',
   createdAt: new Date(),
   cards: [],

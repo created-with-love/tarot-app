@@ -96,6 +96,11 @@ describe('parseInterpretation: how the cards connect, and the step', () => {
     });
   });
 
+  it.each(['[ПЕРІОД]\n', '**[PERIOD]** '])('reads the period between the answer and the step (%s)', (tag) => {
+    const p = parseInterpretation(`[ВІДПОВІДЬ]\nтак\n${tag}Юпітер у 4-му домі\n[КРОК]\nдія`);
+    expect(p).toMatchObject({ answer: 'так', period: 'Юпітер у 4-му домі', step: 'дія' });
+  });
+
   it('keeps prose starting with "Крок:" in the answer', () => {
     const p = parseInterpretation('[ВІДПОВІДЬ]\nТак.\nКрок: сміливий, але ваш.');
     expect(p.answer).toBe('Так.\nКрок: сміливий, але ваш.');

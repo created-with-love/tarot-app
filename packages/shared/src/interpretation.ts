@@ -12,6 +12,8 @@ import type { Interpretation } from './types';
  *   how the cards work together
  *   [ВІДПОВІДЬ]
  *   the synthesized answer to the question
+ *   [ПЕРІОД]         (only when the person gave a birth date)
+ *   what the current period brings to the question
  *   [КРОК]
  *   one concrete thing to do
  *   [ПІДСУМОК]
@@ -20,11 +22,13 @@ import type { Interpretation } from './types';
 export const ANSWER_TAG = '[ВІДПОВІДЬ]';
 export const SUMMARY_TAG = '[ПІДСУМОК]';
 export const TOGETHER_TAG = '[РАЗОМ]';
+export const PERIOD_TAG = '[ПЕРІОД]';
 export const STEP_TAG = '[КРОК]';
 /** The same tags for interpretations written in English. The parser accepts both. */
 export const ANSWER_TAG_EN = '[ANSWER]';
 export const SUMMARY_TAG_EN = '[SUMMARY]';
 export const TOGETHER_TAG_EN = '[TOGETHER]';
+export const PERIOD_TAG_EN = '[PERIOD]';
 export const STEP_TAG_EN = '[STEP]';
 
 export interface ParsedInterpretation extends Interpretation {
@@ -35,13 +39,15 @@ const CARD_RE = /^\[(\d{1,2})\]\s*[:.\-—–]?\s*(.*)$/u;
 const ANSWER_RE = /^(?:\[(?:ВІДПОВІДЬ|ANSWER)\]|(?:ВІДПОВІДЬ|ANSWER)\s*:)\s*(.*)$/iu;
 // Brackets required: "Крок: …" may well start an ordinary sentence of the answer.
 const TOGETHER_RE = /^\[(?:РАЗОМ|TOGETHER)\]\s*[:.\-—–]?\s*(.*)$/iu;
+const PERIOD_RE = /^\[(?:ПЕРІОД|PERIOD)\]\s*[:.\-—–]?\s*(.*)$/iu;
 const STEP_RE = /^\[(?:КРОК|STEP)\]\s*[:.\-—–]?\s*(.*)$/iu;
 const SUMMARY_RE = /^(?:\[(?:ПІДСУМОК|SUMMARY)\]|(?:ПІДСУМОК|SUMMARY)\s*:)\s*(.*)$/iu;
 
-type Section = 'together' | 'answer' | 'step' | 'summary';
+type Section = 'together' | 'answer' | 'period' | 'step' | 'summary';
 const SECTIONS: [Section, RegExp][] = [
   ['together', TOGETHER_RE],
   ['answer', ANSWER_RE],
+  ['period', PERIOD_RE],
   ['step', STEP_RE],
   ['summary', SUMMARY_RE],
 ];
@@ -56,7 +62,7 @@ const stripRest = (t: string) => t.replace(/^[*_\s]+/u, '').replace(/[*_\s]+$/u,
  */
 export function parseInterpretation(raw: string): ParsedInterpretation {
   const cards: Interpretation['cards'] = [];
-  const sections: Record<Section, string> = { together: '', answer: '', step: '', summary: '' };
+  const sections: Record<Section, string> = { together: '', answer: '', period: '', step: '', summary: '' };
   let current: number | Section | null = null; // a card's position, or a named section
   let buf: string[] = [];
   let sawTag = false;
@@ -104,6 +110,7 @@ export function parseInterpretation(raw: string): ParsedInterpretation {
     cards: cards.sort((a, b) => a.position - b.position),
     ...(sections.together && { together: sections.together }),
     answer: sections.answer,
+    ...(sections.period && { period: sections.period }),
     ...(sections.step && { step: sections.step }),
     summary: sections.summary.replace(/\*+/g, '').replace(/^["«]|["»]$/g, '').trim().slice(0, 120),
   };

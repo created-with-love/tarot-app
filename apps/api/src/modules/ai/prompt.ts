@@ -3,6 +3,8 @@ import {
   ANSWER_TAG_EN,
   cardMeaning,
   getCard,
+  PERIOD_TAG,
+  PERIOD_TAG_EN,
   SPREADS,
   SUMMARY_TAG,
   SUMMARY_TAG_EN,
@@ -15,6 +17,8 @@ import {
   type Lang,
   type SpreadType,
 } from '@tarot/shared';
+import type { InterpretRequest } from './ai.types';
+import { horizonLine, periodLines } from './period-lines';
 import type { PromptUser } from './prompt-user';
 import { spreadPatterns } from './spread-patterns';
 
@@ -36,6 +40,7 @@ const SYSTEM_PROMPT_UK = `Ти — досвідчений, чуйний таро
 Про людину:
 - Звертайся лише на «ви». Якщо ім'я дано, вжий його один раз: у розділі відповіді, у кличному відмінку. Якщо імені не дано, не вигадуй його. Не вгадуй стать: уникай форм на кшталт «ви готовий» чи «ви готова».
 - Якщо дано карту народження, карту року чи знак, вибери одне, що найкраще пояснює ситуацію, і в одному реченні відповіді покажи його зв'язок із картами розкладу. Не пиши стереотипів про знаки зодіаку.
+- Якщо дано період людини, спирайся лише на названі доми, планети й дати: нічого не обчислюй і не додавай інших планет. Планети показують сприятливий час, а не події, які точно стануться.
 - Якщо вказано, як людині ближче діяти, добери під це крок, але не пояснюй, звідки ти це знаєш.
 
 Мова: природна сучасна українська без русизмів і літер з інших абеток. Короткі речення. Без markdown, списків і емодзі.`;
@@ -58,12 +63,29 @@ How to answer:
 About the person:
 - If a name is given, use it once, in the answer section. If none is given, don't make one up. Don't guess gender.
 - If a birth card, a card of the year or a sign is given, pick the one that explains the situation best and show its link to the cards of the spread in one sentence of the answer. No zodiac stereotypes.
+- If the person's period is given, use only the houses, planets and dates named there: calculate nothing and add no other planets. Planets show a favourable time, not events that are bound to happen.
 - If it says how the person prefers to act, fit the step to it, but don't explain how you know.
 
 Language: natural, modern English. Short sentences. No markdown, lists or emoji.`;
 
+/** The section on the person's own period. Asks for the house of the question first, so it isn't a general horoscope. */
+const PERIOD_FORMAT: Record<Lang, string> = {
+  uk: `Період людини стосовно цього питання, 4–5 речень. Спершу знайди у списку один дім, до якого належить тема питання (сестра чи брат — 3-й, гроші — 2-й, робота за наймом і кар'єра — 10-й, стосунки — 7-й, переїзд — 9-й); якщо питання загальне, візьми дім, де Сонце зараз. Пиши лише про цей дім, за його рядком:
+- назви знак людини і цей дім та поясни простими словами, про що він;
+- скажи, коли Сонце там буде, точно за датами рядка: якщо воно ще не прийшло, це час для підготовки;
+- якщо в рядку є Юпітер, Сатурн чи тема року, поясни, що це дає для питання;
+- пов'яжи це з однією картою розкладу.
+Без імені, карти народження і рис характеру за знаком. Інші доми не згадуй. Доми й планети називай лише в цьому розділі.`,
+  en: `The person's period as it bears on this question, 4–5 sentences. First find in the list the one house the topic of the question belongs to (a sister or brother: 3, money: 2, a job or career: 10, a relationship: 7, moving away: 9); if the question is general, take the house where the Sun is now. Write only about this house, from its line:
+- name the person's sign and this house, and explain in plain words what it is about;
+- say when the Sun is there, exactly by the dates in the line: if it hasn't come yet, this is the time to prepare;
+- if the line has Jupiter, Saturn or the theme of the year, explain what that brings to the question;
+- connect it with one card of the spread.
+No name, birth card or character traits of the sign. Don't mention other houses. Name houses and planets only in this section.`,
+};
+
 /** What goes into each section. The five-card spread is the only one with a section on how its cards connect. */
-function responseFormat(spreadType: SpreadType, lang: Lang): string {
+function responseFormat(spreadType: SpreadType, lang: Lang, withPeriod: boolean): string {
   const path = spreadType === 'PATH';
   const single = spreadType === 'ONE' || spreadType === 'CLARIFY';
   if (lang === 'en') {
@@ -82,7 +104,7 @@ ${
       ? "A direct answer to the question: 2–3 paragraphs. First which way the cards lean, then what the decision depends on and how to tell that the time has come. Don't repeat the previous section."
       : 'A direct answer to the question: 2 paragraphs. How the past led to the present, and what can change the direction.'
 }
-${STEP_TAG_EN}
+${withPeriod ? `${PERIOD_TAG_EN}\n${PERIOD_FORMAT.en}\n` : ''}${STEP_TAG_EN}
 One concrete action for the coming days that follows from the cards: 1–2 sentences, so clear that one can say whether it was done.
 ${SUMMARY_TAG_EN}
 A 3–6 word title of this reading for the history, about the person's topic, without the word “tarot”`;
@@ -102,14 +124,17 @@ ${
       ? 'Пряма відповідь на питання: 2–3 абзаци. Спершу до чого схиляються карти, далі від чого залежить рішення і як зрозуміти, що час настав. Не повторюй попередній розділ.'
       : 'Пряма відповідь на питання: 2 абзаци. Як минуле привело до теперішнього і що може змінити напрямок.'
 }
-${STEP_TAG}
+${withPeriod ? `${PERIOD_TAG}\n${PERIOD_FORMAT.uk}\n` : ''}${STEP_TAG}
 Одна конкретна дія на найближчі дні, що випливає з карт: 1–2 речення, настільки чіткі, щоб можна було сказати, зроблено це чи ні.
 ${SUMMARY_TAG}
 Назва цього гадання з 3–6 слів для історії: про тему людини, без слова «таро»`;
 }
 
-export const systemPrompt = (lang: Lang, spreadType: SpreadType) =>
-  `${lang === 'en' ? SYSTEM_PROMPT_EN : SYSTEM_PROMPT_UK}\n\n${responseFormat(spreadType, lang)}`;
+/** Whether the answer gets its own section on the person's period. Follow-ups build on the one already written. */
+export const hasPeriodSection = (req: Pick<InterpretRequest, 'user' | 'context'>) => !!req.user.period && !req.context;
+
+export const systemPrompt = (lang: Lang, spreadType: SpreadType, withPeriod = false) =>
+  `${lang === 'en' ? SYSTEM_PROMPT_EN : SYSTEM_PROMPT_UK}\n\n${responseFormat(spreadType, lang, withPeriod)}`;
 
 /** An earlier reading that a follow-up question builds on. */
 export interface FollowUpContext {
@@ -148,11 +173,16 @@ function earlierCardLine(d: DrawnCard, spreadType: SpreadType, lang: Lang) {
 }
 
 /** Restates the expected tags at the end of the prompt, where models weigh instructions most. */
-function formatReminder(count: number, lang: Lang, followUp: boolean, withTogether: boolean): string {
+function formatReminder(
+  count: number,
+  lang: Lang,
+  has: { followUp: boolean; together: boolean; period: boolean },
+): string {
   const en = lang === 'en';
   const tags = [
-    ...(withTogether ? [en ? TOGETHER_TAG_EN : TOGETHER_TAG] : []),
+    ...(has.together ? [en ? TOGETHER_TAG_EN : TOGETHER_TAG] : []),
     en ? ANSWER_TAG_EN : ANSWER_TAG,
+    ...(has.period ? [en ? PERIOD_TAG_EN : PERIOD_TAG] : []),
     en ? STEP_TAG_EN : STEP_TAG,
     en ? SUMMARY_TAG_EN : SUMMARY_TAG,
   ].join(', ');
@@ -160,13 +190,13 @@ function formatReminder(count: number, lang: Lang, followUp: boolean, withTogeth
   if (en) {
     return (
       `Answer format: ${count === 1 ? 'one card block' : `${count} card blocks`} ${blocks} — ` +
-      `${followUp ? 'only about the new card, not the earlier ones' : 'one per card above'}; ` +
+      `${has.followUp ? 'only about the new card, not the earlier ones' : 'one per card above'}; ` +
       `then ${tags}. All tags are required.`
     );
   }
   return (
     `Формат відповіді: ${count === 1 ? 'один блок карти' : 'блоки карт'} ${blocks} — ` +
-    `${followUp ? 'лише про нову карту, не про попередні' : 'по одному на кожну карту вище'}; ` +
+    `${has.followUp ? 'лише про нову карту, не про попередні' : 'по одному на кожну карту вище'}; ` +
     `далі ${tags}. Усі теги обов'язкові.`
   );
 }
@@ -238,14 +268,8 @@ function aboutLines(user: PromptUser, lang: Lang): string[] {
   return [en ? 'About the person:' : 'Про людину:', ...facts.map((f) => `- ${f}`)];
 }
 
-export function buildUserPrompt(
-  question: string,
-  spreadType: SpreadType,
-  cards: DrawnCard[],
-  user: PromptUser,
-  lang: Lang = 'uk',
-  context?: FollowUpContext,
-) {
+export function buildUserPrompt(req: InterpretRequest) {
+  const { question, spreadType, cards, user, horizon, at, lang = 'uk', context } = req;
   const en = lang === 'en';
   const spread = SPREADS[spreadType];
   const patterns = spreadPatterns(cards, user, lang);
@@ -254,14 +278,20 @@ export function buildUserPrompt(
     ...(context ? contextLines(context, lang) : []),
     en ? `Question: “${question}”` : `Питання: «${question}»`,
     `${en ? 'Spread' : 'Розклад'}: ${spread.title[lang]} — ${spread.description[lang]}`,
+    horizonLine(at, horizon, lang),
     ...aboutLines(user, lang),
+    ...(user.period ? periodLines(user.period, lang) : []),
     en ? 'Cards:' : 'Карти:',
     ...cards.map((d) => cardLine(d, spreadType, lang)),
     ...(patterns.length
       ? [en ? 'Patterns in the spread:' : 'Закономірності розкладу:', ...patterns.map((p) => `- ${p}`)]
       : []),
     '',
-    formatReminder(cards.length, lang, !!context, spreadType === 'PATH'),
+    formatReminder(cards.length, lang, {
+      followUp: !!context,
+      together: spreadType === 'PATH',
+      period: hasPeriodSection(req),
+    }),
   ]
     .filter((l, i, all) => l !== '' || (i > 0 && all[i - 1] !== ''))
     .join('\n');

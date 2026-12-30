@@ -13,6 +13,8 @@ const req = {
   question: 'Що далі?',
   spreadType: 'ONE' as const,
   cards: [{ cardId: 'major-00', position: 0, reversed: false }],
+  horizon: 'NOW' as const,
+  at: new Date(),
   user: {},
 };
 const apiError = (status: number) => Object.assign(new Error(`status ${status}`), { status });

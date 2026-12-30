@@ -28,7 +28,12 @@ export class ReadingsController {
 
   @Post()
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateReadingDto): Promise<ReadingDto> {
-    return this.readings.create(user.id, dto.question, dto.spreadType, dto.lang ?? currentLang());
+    return this.readings.create(user.id, {
+      question: dto.question,
+      spreadType: dto.spreadType,
+      horizon: dto.horizon ?? 'NOW',
+      lang: dto.lang ?? currentLang(),
+    });
   }
 
   /** A follow-up question to a finished reading: one more card, with the reading as context. */

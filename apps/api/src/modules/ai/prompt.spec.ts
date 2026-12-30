@@ -2,13 +2,27 @@ import {
   ANSWER_TAG,
   ANSWER_TAG_EN,
   DECK,
+  PERIOD_TAG,
+  PERIOD_TAG_EN,
   STEP_TAG_EN,
   SUMMARY_TAG,
   TOGETHER_TAG,
   TOGETHER_TAG_EN,
   type DrawnCard,
 } from '@tarot/shared';
-import { buildUserPrompt, systemPrompt, type FollowUpContext } from './prompt';
+import type { InterpretRequest } from './ai.types';
+import { personPeriod } from './period';
+import { buildUserPrompt as build, systemPrompt, type FollowUpContext } from './prompt';
+
+const at = new Date('2026-12-30T10:00:00Z');
+const buildUserPrompt = (
+  question: string,
+  spreadType: InterpretRequest['spreadType'],
+  cards: DrawnCard[],
+  user: InterpretRequest['user'],
+  lang?: InterpretRequest['lang'],
+  context?: FollowUpContext,
+) => build({ question, spreadType, cards, user, lang, context, horizon: 'NOW', at });
 
 const card = (i: number, position: number, reversed = false): DrawnCard => ({
   cardId: DECK[i].id,
@@ -83,5 +97,20 @@ describe('buildUserPrompt', () => {
     expect(systemPrompt('uk', 'PATH')).toContain(TOGETHER_TAG);
     expect(systemPrompt('en', 'THREE')).not.toContain(TOGETHER_TAG_EN);
     expect(systemPrompt('en', 'THREE')).toContain(STEP_TAG_EN);
+  });
+
+  it('asks for the person’s period only when a birth date is known, and not again in a follow-up', () => {
+    const user = { zodiacSign: 'Телець', period: personPeriod('Телець', new Date('1990-05-10'), at, 'NOW') };
+    const prompt = buildUserPrompt('Питання?', 'ONE', [card(1, 0)], user);
+    expect(prompt.split('\n').at(-1)).toContain(PERIOD_TAG);
+    expect(prompt).toMatch(/4-й дім .*Юпітер/);
+    expect(systemPrompt('en', 'ONE', true)).toContain(PERIOD_TAG_EN);
+
+    expect(buildUserPrompt('Питання?', 'ONE', [card(1, 0)], {})).not.toContain(PERIOD_TAG);
+    expect(systemPrompt('uk', 'ONE')).not.toContain(PERIOD_TAG);
+
+    const followUp = buildUserPrompt('А далі?', 'CLARIFY', [card(30, 0)], user, 'uk', earlier);
+    expect(followUp).toContain('Юпітер');
+    expect(followUp).not.toContain(PERIOD_TAG);
   });
 });

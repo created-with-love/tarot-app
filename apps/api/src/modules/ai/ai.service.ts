@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { AiBusyError, AiKeyError, FirstChunkTimeoutError } from './ai.errors';
 import type { InterpretRequest, OwnKey, ServedBy } from './ai.types';
 import { mockInterpretation } from './mock-interpretation';
-import { buildUserPrompt, systemPrompt } from './prompt';
+import { buildUserPrompt, hasPeriodSection, systemPrompt } from './prompt';
 import { AnthropicAdapter } from './providers/anthropic.adapter';
 import { GeminiAdapter } from './providers/gemini.adapter';
 import { OpenAiAdapter } from './providers/openai.adapter';
@@ -116,8 +116,8 @@ export class AiService implements OnModuleInit {
     onRestart?: () => void,
   ): AsyncGenerator<string> {
     const lang = req.lang ?? 'uk';
-    const prompt = buildUserPrompt(req.question, req.spreadType, req.cards, req.user, lang, req.context);
-    const system = systemPrompt(lang, req.spreadType);
+    const prompt = buildUserPrompt(req);
+    const system = systemPrompt(lang, req.spreadType, hasPeriodSection(req));
 
     if (own) {
       yield* this.run(this.adapters[own.provider], own.apiKey, [own.model], system, prompt, served, true, onRestart);

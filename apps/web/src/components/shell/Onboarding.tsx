@@ -148,8 +148,8 @@ function ProfileStep({
       <h2 className="text-center font-display text-3xl gold-text">{tr('Трохи про вас', 'A little about you')}</h2>
       <p className="mt-2 text-center italic text-muted">
         {tr(
-          'Необов’язково. За датою ми знайдемо вашу карту народження й карту року, і тлумачення спиратимуться на них.',
-          'Optional. Your date gives us your birth card and your card of the year, and your readings will draw on them.',
+          'Необов’язково. За датою ми знайдемо вашу карту народження, карту року і період, у якому ви зараз, і тлумачення спиратимуться на них.',
+          'Optional. Your date gives us your birth card, your card of the year and the period you are in, and your readings will draw on them.',
         )}
       </p>
       <div className="mt-6 space-y-4">

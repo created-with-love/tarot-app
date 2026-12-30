@@ -36,6 +36,13 @@ enum SpreadType {
   CLARIFY // one extra card that answers a follow-up question to an earlier reading
 }
 
+/// The stretch of time a reading is about.
+enum Horizon {
+  NOW
+  QUARTER
+  YEAR
+}
+
 model User {
   id           String    @id @default(cuid())
   email        String    @unique
@@ -77,7 +84,8 @@ model Reading {
   userId         String
   question       String
   spreadType     SpreadType
-  interpretation Json?         // { cards: [{ short }], answer }
+  horizon        Horizon       @default(NOW)
+  interpretation Json?         // { cards: [{ position, short }], together?, answer, period?, step? }
   summary        String?
   status         ReadingStatus @default(pending)
   /// When the current generation was claimed; a "streaming" reading older than this is considered stale.

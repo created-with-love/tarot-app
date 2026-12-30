@@ -39,6 +39,7 @@
     "@sentry/node": "^11.23.0",
     "@tarot/shared": "workspace:*",
     "argon2": "^0.45.2",
+    "astronomy-engine": "2.1.19",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
     "cookie-parser": "^1.4.7",
