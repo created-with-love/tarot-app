@@ -16,6 +16,11 @@ import { ReadingSharingService } from './reading-sharing.service';
 import { ReadingsService } from './readings.service';
 
 const HISTORY_PAGE_SIZE = 50;
+/**
+ * How often an open stream shows it is alive. The model can think for a minute before its first word,
+ * and proxies on the way drop a silent connection (Next's rewrites after 30 s) without telling the browser.
+ */
+const PING_MS = 10_000;
 
 @Controller('readings')
 export class ReadingsController {
@@ -79,6 +84,9 @@ export class ReadingsController {
   @Sse(':id/stream')
   stream(@CurrentUser() user: AuthUser, @Param('id') id: string): Observable<MessageEvent> {
     return new Observable<MessageEvent>((subscriber) => {
+      // A named event, so `onmessage` of a web client that doesn't know it never fires. The data can't be
+      // empty: browsers don't dispatch such events.
+      const ping = setInterval(() => subscriber.next({ type: 'ping', data: '1' }), PING_MS);
       void this.generation
         .stream(user.id, id, (event) => {
           if (!subscriber.closed) subscriber.next({ data: event });
@@ -92,6 +100,8 @@ export class ReadingsController {
           }
         })
         .finally(() => subscriber.complete());
+      // Runs on completion and when the client leaves; the generation itself goes on.
+      return () => clearInterval(ping);
     });
   }
 }
