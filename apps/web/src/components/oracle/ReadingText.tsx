@@ -1,8 +1,9 @@
 'use client';
 
-import { cardMeaning, cardName, getCard, SPREADS, type DrawnCard, type Lang, type SpreadType } from '@tarot/shared';
+import { cardMeaning, cardName, getCard, SPREADS, type DrawnCard, type Horizon, type Lang, type SpreadType } from '@tarot/shared';
 import { motion } from 'motion/react';
 import Link from 'next/link';
+import { HORIZON_LABEL } from '@/lib/horizons';
 import { pick } from '@/lib/i18n';
 
 interface Props {
@@ -12,6 +13,9 @@ interface Props {
   /** How the cards connect (five-card spread). */
   together?: string;
   answer: string;
+  /** What the person's own period brings; only with a birth date. */
+  period?: string;
+  horizon?: Horizon;
   /** One concrete thing to do; missing in older readings. */
   step?: string;
   streaming: boolean;
@@ -61,7 +65,21 @@ function Pending({ label }: { label: string }) {
   );
 }
 
-export function ReadingText({ spreadType, cards, shorts, together, answer, step, streaming, error, onRetry, lang, answerTitle }: Props) {
+export function ReadingText({
+  spreadType,
+  cards,
+  shorts,
+  together,
+  answer,
+  period,
+  horizon,
+  step,
+  streaming,
+  error,
+  onRetry,
+  lang,
+  answerTitle,
+}: Props) {
   const spread = SPREADS[spreadType];
   const tr = (uk: string, en: string) => pick(lang, uk, en);
   return (
@@ -127,6 +145,18 @@ export function ReadingText({ spreadType, cards, shorts, together, answer, step,
                 <Pending label={tr('Карти промовляють…', 'The cards are speaking…')} />
               </>
             )}
+          </div>
+        </section>
+      )}
+
+      {period && !error && (
+        <section>
+          <SectionTitle>
+            {tr('Ваш період', 'Your period')}
+            {horizon && ` · ${tr(...HORIZON_LABEL[horizon])}`}
+          </SectionTitle>
+          <div className="border-l border-gold/40 pl-5 text-[1.0625rem] leading-[1.75] text-text/90">
+            <Paragraphs text={period} />
           </div>
         </section>
       )}

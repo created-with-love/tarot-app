@@ -59,6 +59,7 @@ test('invite → onboarding → reading → history', async ({ page }, info) => 
 
   await page.getByLabel('Ваше питання').fill('Що мені варто знати про мій новий проєкт?');
   await page.getByRole('radio', { name: '5 карт' }).click();
+  await page.getByRole('radio', { name: '3 місяці' }).click();
   await page.getByLabel('Ваше питання').press('Enter');
 
   await page.waitForTimeout(1200);
@@ -69,6 +70,7 @@ test('invite → onboarding → reading → history', async ({ page }, info) => 
   await expect(page.getByText('Відповідь карт')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole('button', { name: 'Нове питання' })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText('Як карти пов’язані')).toBeVisible();
+  await expect(page.getByText('Ваш період · 3 місяці')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Ваш крок' })).toBeVisible();
   await snap(page, '08-reading', p);
   await page.screenshot({ path: shots ? `${shots}/${p}-09-reading-full.png` : undefined, fullPage: true });
@@ -81,4 +83,5 @@ test('invite → onboarding → reading → history', async ({ page }, info) => 
   await expect(page.getByText('Відповідь карт')).toBeVisible();
   await expect(page.getByRole('heading', { name: '«Що мені варто знати про мій новий проєкт?»' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Ваш крок' })).toBeVisible();
+  await expect(page.getByText('Ваш період · 3 місяці')).toBeVisible();
 });

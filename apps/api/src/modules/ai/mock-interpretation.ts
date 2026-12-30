@@ -4,6 +4,8 @@ import {
   cardMeaning,
   cardName,
   getCard,
+  PERIOD_TAG,
+  PERIOD_TAG_EN,
   STEP_TAG,
   STEP_TAG_EN,
   SUMMARY_TAG,
@@ -12,6 +14,7 @@ import {
   TOGETHER_TAG_EN,
 } from '@tarot/shared';
 import type { InterpretRequest } from './ai.types';
+import { hasPeriodSection } from './prompt';
 
 const WORD_DELAY_MS = 15;
 
@@ -51,6 +54,16 @@ export async function* mockInterpretation(req: InterpretRequest): AsyncGenerator
           'This is a test interpretation: add GEMINI_API_KEY to get a real answer.'
       : `${ANSWER_TAG}\nКарти радять поглянути на ваше питання «${req.question}» спокійно і чесно.${context} ` +
           'Це тестове тлумачення: додайте GEMINI_API_KEY, щоб отримати справжню відповідь.',
+  );
+  if (hasPeriodSection(req)) {
+    const house = req.user.period!.jupiter[0].house;
+    parts.push(
+      en
+        ? `${PERIOD_TAG_EN}\nJupiter is in your house ${house}: growth comes easier there now.`
+        : `${PERIOD_TAG}\nЮпітер іде вашим ${house}-м домом: зростання там дається легше.`,
+    );
+  }
+  parts.push(
     en
       ? `${STEP_TAG_EN}\nWrite down one thing you can do today.`
       : `${STEP_TAG}\nЗапишіть одну справу, яку можна зробити сьогодні.`,

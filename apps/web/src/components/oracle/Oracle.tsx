@@ -1,6 +1,6 @@
 'use client';
 
-import { parseInterpretation, type ReadingDto, type SpreadType } from '@tarot/shared';
+import { parseInterpretation, type Horizon, type ReadingDto, type SpreadType } from '@tarot/shared';
 import { AnimatePresence, motion } from 'motion/react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -27,7 +27,7 @@ const MIN_SHUFFLE_MS = 2200;
  * With `readingId` it shows a saved reading from history.
  */
 export function Oracle({ readingId }: { readingId?: string }) {
-  const { user, isGuest, refreshHistory, newReading, refreshUsage } = useApp();
+  const { user, isGuest, refreshHistory, newReading, refreshUsage, setShowProfile } = useApp();
   const { tr, lang } = useI18n();
   const router = useRouter();
   const [stage, setStage] = useState<Stage>(readingId ? 'loading' : 'idle');
@@ -81,7 +81,7 @@ export function Oracle({ readingId }: { readingId?: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [readingId, openStream, router]);
 
-  const ask = async (q: string, s: SpreadType) => {
+  const ask = async (q: string, s: SpreadType, horizon: Horizon) => {
     setQuestion(q);
     setSpread(s);
     setReading(null);
@@ -93,7 +93,12 @@ export function Oracle({ readingId }: { readingId?: string }) {
     setStage('table');
     const started = Date.now();
     try {
-      const r = await api<ReadingDto>('/readings', { method: 'POST', json: { question: q, spreadType: s, lang } });
+      const r = await api<ReadingDto>('/readings', {
+        method: 'POST',
+        // The default is left out: the site is deployed minutes before the API, and an API that
+        // doesn't know the field yet would refuse the whole request.
+        json: { question: q, spreadType: s, lang, ...(horizon !== 'NOW' && { horizon }) },
+      });
       // Start interpreting while the cards are still being shuffled and dealt.
       openStream(r.id);
       window.history.pushState(null, '', `/reading/${r.id}`);
@@ -134,7 +139,7 @@ export function Oracle({ readingId }: { readingId?: string }) {
   const shorts: Record<number, string> = {};
   const saved = reading?.interpretation;
   for (const c of saved?.cards ?? parsed.cards) shorts[c.position] = c.short;
-  const { together, answer, step } = saved ?? parsed;
+  const { together, answer, period, step } = saved ?? parsed;
 
   return (
     <div className="mx-auto flex min-h-full w-full max-w-4xl shrink-0 flex-col px-4 pb-[calc(4rem+env(safe-area-inset-bottom))] sm:px-8">
@@ -145,7 +150,7 @@ export function Oracle({ readingId }: { readingId?: string }) {
             // Anchored from the top, not `justify-center`: the question box grows as you type,
             // and a centred block would shift the whole screen up half a line on every new line.
             // The top offset places the block where centring would with an empty box.
-            className="flex flex-1 flex-col items-center gap-8 pb-10 pt-[max(2rem,calc(50dvh-18rem))] sm:pt-[max(2.5rem,calc(50dvh-15.5rem))]"
+            className="flex flex-1 flex-col items-center gap-8 pb-10 pt-[max(2rem,calc(50dvh-19.25rem))] sm:pt-[max(2.5rem,calc(50dvh-16.75rem))]"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0, y: -20, transition: { duration: 0.4 } }}
@@ -161,6 +166,14 @@ export function Oracle({ readingId }: { readingId?: string }) {
                       {tr('Налаштування →', 'Settings →')}
                     </Link>
                   )}
+                </p>
+              )}
+              {user && !isGuest && !user.birthDate && (
+                <p className="mt-3 text-center text-sm text-muted">
+                  <button type="button" className="text-gold hover:underline" onClick={() => setShowProfile(true)}>
+                    {tr('Додайте дату народження', 'Add your date of birth')}
+                  </button>
+                  {tr(', і гадання покаже ваш особистий період', ', and readings will show your personal period')}
                 </p>
               )}
               <div className="mt-4">
@@ -216,6 +229,8 @@ export function Oracle({ readingId }: { readingId?: string }) {
                 shorts={shorts}
                 together={together}
                 answer={answer}
+                period={period}
+                horizon={reading.horizon}
                 step={step}
                 streaming={streaming}
                 error={error}

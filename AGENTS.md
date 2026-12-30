@@ -61,7 +61,7 @@ packages/shared/src/              types.ts, deck.ts, spreads.ts, interpretation.
 4. **One generator per reading.** `ReadingGenerationService.claim()` is an atomic `updateMany` on status; a second tab waits. Don't add code paths that write `interpretation` without holding the claim.
 5. **Generation finishes even if the client disconnects** — the reading must land in history.
 6. **Never return a Prisma entity.** Map through `*.mapper.ts` to a DTO type from `@tarot/shared`.
-7. **The response format is a contract**: tags `[1]…[N]`, `[РАЗОМ]`/`[TOGETHER]` (five cards only), `[ВІДПОВІДЬ]`/`[ANSWER]`, `[КРОК]`/`[STEP]`, `[ПІДСУМОК]`/`[SUMMARY]` are produced by `ai/prompt.ts` and parsed by `parseInterpretation` in `@tarot/shared`. Change both sides together, with tests.
+7. **The response format is a contract**: tags `[1]…[N]`, `[РАЗОМ]`/`[TOGETHER]` (five cards only), `[ВІДПОВІДЬ]`/`[ANSWER]`, `[ПЕРІОД]`/`[PERIOD]` (only with a birth date, not in follow-ups), `[КРОК]`/`[STEP]`, `[ПІДСУМОК]`/`[SUMMARY]` are produced by `ai/prompt.ts` and parsed by `parseInterpretation` in `@tarot/shared`. Change both sides together, with tests.
 8. **Users' AI keys are encrypted** with `SecretBox` (AES-256-GCM, `KEY_ENCRYPTION_SECRET`). Only the last 4 chars ever leave the API. Never log a key, a token, a cookie or a request body.
 9. **All config comes through `ConfigService`**, validated in `config/env.validation.ts`. Add new variables there and to `apps/api/.env.example`. Empty string = unset (that's how Render and `.env` behave).
 10. **Secrets never reach the browser.** `PROXY_SECRET` is added by `middleware.ts` / `server-api.ts` on the server side only.

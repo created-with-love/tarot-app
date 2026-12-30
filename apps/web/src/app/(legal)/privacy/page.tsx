@@ -26,14 +26,14 @@ function PrivacyPageUk() {
       <ul>
         <li><b>Акаунт:</b> email, ім’я, хеш пароля (сам пароль ми не знаємо) або ідентифікатор Google, якщо ви входите через Google.</li>
         <li><b>Профіль (необов’язково):</b> дата і приблизний час народження та обчислений з них знак зодіаку.</li>
-        <li><b>Гадання:</b> ваші питання, витягнуті карти й тлумачення, щоб ви бачили історію.</li>
+        <li><b>Гадання:</b> ваші питання, обраний час, витягнуті карти й тлумачення, щоб ви бачили історію.</li>
         <li><b>Власний ключ AI (якщо додасте):</b> зберігається зашифрованим (AES-256-GCM); вам і нам у застосунку видно лише останні 4 символи.</li>
       </ul>
       <p>Ми не продаємо дані, не показуємо рекламу і не використовуємо аналітику чи трекери.</p>
 
       <h2>Хто обробляє дані</h2>
       <ul>
-        <li><b>Google Gemini:</b> для тлумачення ми надсилаємо ваше питання, карти, ім’я (якщо вказане) і те, що обчислили з дати й часу народження: знак зодіаку, карту народження, карту року та денне чи нічне народження. Саму дату й час ми не надсилаємо. На безкоштовному ключі Аркани Google може використовувати такі запити для покращення своїх продуктів, тому <b>не пишіть у питаннях паролів, номерів документів, медичних чи інших чутливих даних</b>.</li>
+        <li><b>Google Gemini:</b> для тлумачення ми надсилаємо ваше питання, карти, ім’я (якщо вказане) і те, що обчислили з дати й часу народження: знак зодіаку, карту народження, карту року, денне чи нічне народження та ваш поточний період (астрологічні доми, якими зараз ідуть Сонце, Юпітер і Сатурн, і дім вашого року життя). Саму дату й час ми не надсилаємо. На безкоштовному ключі Аркани Google може використовувати такі запити для покращення своїх продуктів, тому <b>не пишіть у питаннях паролів, номерів документів, медичних чи інших чутливих даних</b>.</li>
         <li><b>Ваш провайдер AI</b> (Google, OpenAI або Anthropic), якщо ви підключили власний ключ: запити йдуть за умовами вашого акаунта в цього провайдера.</li>
         <li><b>Google</b>: якщо ви входите через Google, ми отримуємо ваше ім’я та email.</li>
         <li><b>Cloudflare Turnstile</b>: перевірка на бота під час реєстрації та входу.</li>
@@ -81,14 +81,14 @@ function PrivacyPageEn() {
       <ul>
         <li><b>Account:</b> email, name, a password hash (we never know the password itself), or a Google ID if you sign in with Google.</li>
         <li><b>Profile (optional):</b> date and approximate time of birth, and the zodiac sign derived from them.</li>
-        <li><b>Readings:</b> your questions, the cards drawn and the interpretations, so you can see your history.</li>
+        <li><b>Readings:</b> your questions, the time span you chose, the cards drawn and the interpretations, so you can see your history.</li>
         <li><b>Your own AI key (if you add one):</b> stored encrypted (AES-256-GCM); only its last 4 characters are visible to you and to us in the app.</li>
       </ul>
       <p>We don’t sell data, show ads, or use analytics or trackers.</p>
 
       <h2>Who processes the data</h2>
       <ul>
-        <li><b>Google Gemini:</b> to interpret a reading we send your question, the cards, your name (if given) and what we derive from your date and time of birth: zodiac sign, birth card, card of the year, and whether it was a day or night birth. The date and time themselves are never sent. On Arcana’s free key Google may use such requests to improve its products, so <b>don’t put passwords, document numbers, medical or other sensitive data in your questions</b>.</li>
+        <li><b>Google Gemini:</b> to interpret a reading we send your question, the cards, your name (if given) and what we derive from your date and time of birth: zodiac sign, birth card, card of the year, whether it was a day or night birth, and your current period (the astrological houses the Sun, Jupiter and Saturn are passing through, and the house of your year of life). The date and time themselves are never sent. On Arcana’s free key Google may use such requests to improve its products, so <b>don’t put passwords, document numbers, medical or other sensitive data in your questions</b>.</li>
         <li><b>Your AI provider</b> (Google, OpenAI or Anthropic) if you connected your own key: requests go under the terms of your account with that provider.</li>
         <li><b>Google</b>: if you sign in with Google, we receive your name and email.</li>
         <li><b>Cloudflare Turnstile</b>: the bot check at sign-up and sign-in.</li>

@@ -1,3 +1,4 @@
+import type { Horizon } from './horizons';
 import type { Lang } from './lang';
 import type { SpreadType } from './spreads';
 
@@ -24,6 +25,8 @@ export interface Interpretation {
   /** How the cards work together. Only the five-card spread has it, and only readings made since it was added. */
   together?: string;
   answer: string;
+  /** The person's own period: solar houses and planets. Only with a birth date, never on a shared page. */
+  period?: string;
   /** One concrete thing to do. Missing in older readings. */
   step?: string;
 }
@@ -32,6 +35,8 @@ export interface ReadingDto {
   id: string;
   question: string;
   spreadType: SpreadType;
+  /** The stretch of time the reading is about. */
+  horizon: Horizon;
   status: 'pending' | 'done' | 'failed';
   summary: string | null;
   interpretation: Interpretation | null;

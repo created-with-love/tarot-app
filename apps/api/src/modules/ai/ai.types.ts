@@ -1,4 +1,4 @@
-import type { DrawnCard, Lang, SpreadType } from '@tarot/shared';
+import type { DrawnCard, Horizon, Lang, SpreadType } from '@tarot/shared';
 import type { FollowUpContext } from './prompt';
 import type { PromptUser } from './prompt-user';
 import type { ProviderId } from './providers/provider-adapter';
@@ -7,6 +7,9 @@ export interface InterpretRequest {
   question: string;
   spreadType: SpreadType;
   cards: DrawnCard[];
+  horizon: Horizon;
+  /** When the reading was made. */
+  at: Date;
   user: PromptUser;
   lang?: Lang;
   /** For a follow-up question: the reading it builds on. */
